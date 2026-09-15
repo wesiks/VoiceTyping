@@ -55,7 +55,6 @@ class ModernHUD(QWidget):
         self.physics_timer = QTimer(self)
         self.physics_timer.setInterval(16)
         self.physics_timer.timeout.connect(self._physics_step)
-        self.physics_timer.start()
 
         self.hide_timer = QTimer(self)
         self.hide_timer.setSingleShot(True)
@@ -73,7 +72,8 @@ class ModernHUD(QWidget):
         if screen:
             geom = screen.availableGeometry()
         else:
-            geom = QApplication.primaryScreen().geometry()
+            from PyQt6.QtCore import QRect
+            geom = QRect(0, 0, 1920, 1080)
 
         self.screen_w = geom.width()
         self.screen_h = geom.height()
@@ -124,6 +124,7 @@ class ModernHUD(QWidget):
         if not self.isVisible():
             self.move(self.pos_x, self.hidden_y)
         self.show()
+        self.physics_timer.start()
         
         self.pos_anim.stop()
         self.pos_anim.setStartValue(self.pos())
@@ -156,7 +157,7 @@ class ModernHUD(QWidget):
         self.target_level = 0.0
         self.display_text = message.strip() or "Речь не распознана"
         self.update()
-        self.hide_timer.start(2400)
+        self.hide_timer.start(4500)
 
     def show_greeting(self, hotkey: str = None):
         """Shows instant visual feedback on startup matching mockup 1."""
@@ -174,6 +175,7 @@ class ModernHUD(QWidget):
         if not self.isVisible():
             self.move(self.pos_x, self.hidden_y)
         self.show()
+        self.physics_timer.start()
         
         self.pos_anim.stop()
         self.pos_anim.setStartValue(self.pos())
@@ -187,6 +189,7 @@ class ModernHUD(QWidget):
     def hide_hud(self):
         self.hide_timer.stop()
         self.state = "idle"
+        self.physics_timer.stop()
         self.pos_anim.stop()
         self.pos_anim.setStartValue(self.pos())
         self.pos_anim.setEndValue(QPoint(self.pos_x, self.hidden_y))

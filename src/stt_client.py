@@ -15,7 +15,7 @@ def transcribe_audio(
     prompt: Optional[str] = None,
     proxy_url: Optional[str] = None,
     base_url: Optional[str] = None,
-    timeout: Tuple[float, float] = (3.0, 5.0)
+    timeout: Tuple[float, float] = (3.0, 15.0)
 ) -> str:
     """
     Transcribes audio WAV bytes using Groq Whisper API or compatible endpoint.

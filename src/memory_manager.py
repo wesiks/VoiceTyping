@@ -3,14 +3,9 @@ import sys
 import gc
 
 def trim_process_memory():
-    """Forces garbage collection and releases physical RAM pages back to the OS."""
+    """Forces garbage collection to release unreferenced Python objects."""
     try:
         gc.collect()
-        if sys.platform == "win32":
-            import ctypes
-            from ctypes import wintypes
-            handle = ctypes.windll.kernel32.GetCurrentProcess()
-            ctypes.windll.psapi.EmptyWorkingSet(handle)
     except Exception:
         pass
 

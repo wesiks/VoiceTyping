@@ -11,7 +11,7 @@ else:
     load_dotenv()
 
 
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()

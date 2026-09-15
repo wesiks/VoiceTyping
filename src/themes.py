@@ -1,4 +1,52 @@
 THEMES = {
+    "dark": {
+        "id": "dark",
+        "name": "Тёмная",
+        "accent": "#10B981",
+        "border": (16, 185, 129, 190),
+        "glow": (16, 185, 129, 45),
+        "card_bg": (18, 19, 22, 252),
+        "bar_colors": [
+            (16, 185, 129),
+            (5, 150, 105),
+            (52, 211, 153),
+            (5, 150, 105),
+            (16, 185, 129)
+        ],
+        "text": (240, 253, 244)
+    },
+    "light": {
+        "id": "light",
+        "name": "Светлая",
+        "accent": "#3B82F6",
+        "border": (59, 130, 246, 190),
+        "glow": (59, 130, 246, 45),
+        "card_bg": (26, 29, 36, 252),
+        "bar_colors": [
+            (59, 130, 246),
+            (37, 99, 235),
+            (96, 165, 250),
+            (37, 99, 235),
+            (59, 130, 246)
+        ],
+        "text": (241, 245, 249)
+    },
+    "minimal": {
+        "id": "minimal",
+        "name": "Минимал",
+        "accent": "#F97316",
+        "border": (249, 115, 22, 190),
+        "glow": (249, 115, 22, 45),
+        "card_bg": (18, 19, 22, 252),
+        "bar_colors": [
+            (249, 115, 22),
+            (234, 88, 12),
+            (251, 146, 60),
+            (234, 88, 12),
+            (249, 115, 22)
+        ],
+        "text": (255, 247, 237)
+    },
     "claude": {
         "id": "claude",
         "name": "Claude",
@@ -98,4 +146,10 @@ THEMES = {
 }
 
 def get_theme(theme_id: str) -> dict:
-    return THEMES.get(theme_id, THEMES["claude"])
+    if theme_id in ("claude", "emerald"):
+        return THEMES["dark"]
+    if theme_id in ("cyan", "purple"):
+        return THEMES["light"]
+    if theme_id in ("amber", "crimson"):
+        return THEMES["minimal"]
+    return THEMES.get(theme_id, THEMES["dark"])

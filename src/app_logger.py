@@ -8,7 +8,7 @@ from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
 _IS_INITIALIZED = False
-_LOG_FILE_PATH: Path | None = None
+_LOG_FILE_PATH: "Path | None" = None
 
 def get_logs_dir() -> Path:
     """Returns the persistent logs directory inside %APPDATA%/VoiceTyping/logs/."""
@@ -36,7 +36,7 @@ def open_logs_folder():
     try:
         if sys.platform == "win32":
             if log_file.exists():
-                subprocess.Popen(f'explorer.exe /select,"{log_file}"')
+                subprocess.Popen(['explorer.exe', '/select,', str(log_file)])
             else:
                 os.startfile(str(log_dir))
         else:
@@ -101,7 +101,7 @@ def _threading_exception_handler(args):
     tb_str = "".join(tb_lines)
     logger.error("Ошибка в потоке [%s]:\n%s", args.thread.name if args.thread else "Unknown", tb_str)
 
-def setup_logging(app_version: str = "2.5.0") -> logging.Logger:
+def setup_logging(app_version: str = "2.6.0") -> logging.Logger:
     """Initializes rotating file and console logging and installs exception hooks."""
     global _IS_INITIALIZED
     logger = logging.getLogger("VoiceTyping")

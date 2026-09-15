@@ -41,11 +41,13 @@ def insert_text(text: str, restore_clipboard: bool = True):
 
     time.sleep(0.06)
 
-    ctypes.windll.user32.keybd_event(VK_CONTROL, 0, 0, 0)
-    ctypes.windll.user32.keybd_event(VK_V, 0, 0, 0)
-    time.sleep(0.03)
-    ctypes.windll.user32.keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0)
-    ctypes.windll.user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+    try:
+        ctypes.windll.user32.keybd_event(VK_CONTROL, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(VK_V, 0, 0, 0)
+        time.sleep(0.03)
+    finally:
+        ctypes.windll.user32.keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0)
+        ctypes.windll.user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
 
     logger.info("Успешно отправлен Ctrl+V в активное окно (длина текста: %d символов)", len(text))
 

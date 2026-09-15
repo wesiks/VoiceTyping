@@ -18,6 +18,7 @@ from themes import get_theme
 from audio_recorder import AudioRecorder
 from stream_recognizer import StreamRecognizer
 from stt_client import transcribe_audio, STTError
+import faster_whisper_engine
 from text_injector import insert_text
 from sound_signals import play_start_sound, play_stop_sound, play_error_sound
 from qt_overlay import ModernHUD, AudioSignalBridge
@@ -122,34 +123,63 @@ def _process_final_audio_worker(session_id: int, wav_bytes: bytes, fallback_raw_
             if not final_text and wav_bytes and stream_recognizer:
                 final_text = stream_recognizer.transcribe_wav_bytes(wav_bytes)
             logger.info("Режим Vosk: получен результат '%s'", final_text)
-        elif wav_bytes and (api_key or api_base_url):
-            user_lang = app_settings.get("language", "ru")
-            try:
-                logger.info("Отправка аудио в Groq Cloud API...")
-                final_text = transcribe_audio(
+
+        elif stt_mode == "local_fast":
+            # Только Faster-Whisper (локальный, высокое качество)
+            if wav_bytes:
+                fw_model = app_settings.get("whisper_model_size", "small")
+                logger.info("Отправка аудио в Faster-Whisper (модель: %s)...", fw_model)
+                final_text = faster_whisper_engine.transcribe_wav_bytes(
                     wav_bytes,
-                    api_key=api_key,
-                    language=user_lang,
-                    proxy_url=proxy_url,
-                    base_url=api_base_url
+                    language=app_settings.get("language", "ru"),
+                    model_size=fw_model,
                 )
-                logger.info("Groq Cloud успешно вернул текст: '%s'", final_text)
-            except (STTError, Exception) as e:
-                logger.warning("Сбой Groq API: %s", e)
-                if stt_mode == "groq":
+                logger.info("Faster-Whisper распознал: '%s'", final_text)
+            if not final_text:
+                final_text = fallback_raw_text
+
+        elif stt_mode == "groq":
+            # Только облако Groq
+            if wav_bytes and (api_key or api_base_url):
+                user_lang = app_settings.get("language", "ru")
+                try:
+                    logger.info("Отправка аудио в Groq Cloud API...")
+                    final_text = transcribe_audio(
+                        wav_bytes,
+                        api_key=api_key,
+                        language=user_lang,
+                        proxy_url=proxy_url,
+                        base_url=api_base_url
+                    )
+                    logger.info("Groq Cloud успешно вернул текст: '%s'", final_text)
+                except (STTError, Exception) as e:
+                    logger.warning("Сбой Groq API: %s", e)
                     if bridge and session_id == current_session_id and not is_recording:
                         bridge.sig_error.emit("Ошибка Groq API")
                     raise
-                logger.info("Мгновенный переход на локальный Vosk...")
+
+        elif stt_mode == "auto":
+            # Умный гибрид: Faster-Whisper → Vosk fallback (без API ключа!)
+            if wav_bytes:
+                fw_model = app_settings.get("whisper_model_size", "small")
+                try:
+                    logger.info("Режим Авто: Faster-Whisper (модель: %s)...", fw_model)
+                    final_text = faster_whisper_engine.transcribe_wav_bytes(
+                        wav_bytes,
+                        language=app_settings.get("language", "ru"),
+                        model_size=fw_model,
+                    )
+                    logger.info("Faster-Whisper распознал: '%s'", final_text)
+                except Exception as e:
+                    logger.warning("Faster-Whisper сбой: %s. Переход на Vosk...", e)
+                    final_text = fallback_raw_text
+                    if not final_text and stream_recognizer:
+                        final_text = stream_recognizer.transcribe_wav_bytes(wav_bytes)
+            if not final_text:
                 final_text = fallback_raw_text
                 if not final_text and wav_bytes and stream_recognizer:
                     final_text = stream_recognizer.transcribe_wav_bytes(wav_bytes)
-        elif stt_mode == "auto":
-            logger.info("Режим Авто без API ключа: использование локального Vosk...")
-            final_text = fallback_raw_text
-            if not final_text and wav_bytes and stream_recognizer:
-                final_text = stream_recognizer.transcribe_wav_bytes(wav_bytes)
-            logger.info("Локальный Vosk вернул: '%s'", final_text)
+            logger.info("Режим Авто итог: '%s'", final_text)
     except Exception as e:
         logger.error("Ошибка обработки аудио: %s", e, exc_info=True)
 
@@ -384,6 +414,13 @@ def on_settings_saved(new_settings: dict):
             stream_recognizer = StreamRecognizer(sample_rate=config.SAMPLE_RATE, lang=new_lang, auto_load=False)
             stream_recognizer.preload_async()
 
+    # Handle Faster-Whisper model preloading
+    if new_mode in ("auto", "local_fast"):
+        fw_size = new_settings.get("whisper_model_size", "small")
+        faster_whisper_engine.preload_async(fw_size)
+    else:
+        faster_whisper_engine.unload_model()
+
 def run_app():
     global hud, bridge, stream_recognizer, tray
 
@@ -552,6 +589,13 @@ def run_app():
         from PyQt6.QtCore import QTimer
         QTimer.singleShot(1500, stream_recognizer.preload_async)
 
+    # Preload Faster-Whisper model for auto and local_fast modes
+    if stt_mode in ("auto", "local_fast"):
+        fw_size = app_settings.get("whisper_model_size", "small")
+        logger.info("Предзагрузка модели Faster-Whisper '%s' в фоне...", fw_size)
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(3000, lambda: faster_whisper_engine.preload_async(fw_size))
+
     idle_timer = QTimer()
     idle_timer.setInterval(35000)
     def _on_idle_tick():
@@ -587,8 +631,9 @@ def run_app():
     except Exception as e:
         logger.error("Ошибка запуска перехвата клавиатуры: %s", e)
 
+    # Only open settings dialog if in cloud mode without API key
     if not app_settings.get("groq_api_key", "").strip() and not config.GROQ_API_KEY:
-        if app_settings.get("stt_mode", "auto") != "vosk":
+        if stt_mode == "groq":
             open_settings_dialog()
 
     sys.exit(app.exec())

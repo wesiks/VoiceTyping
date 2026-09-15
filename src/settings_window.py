@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QObject, pyqtSignal, QTimer, QPoint, QRectF, QPointF
 from PyQt6.QtGui import (
     QPainter, QColor, QBrush, QPen, QFont, QFontMetrics, QPainterPath,
-    QIcon, QPixmap, QLinearGradient
+    QIcon, QPixmap, QLinearGradient, QTextDocument
 )
 
 from app_settings import load_settings, save_settings, set_windows_autostart, get_app_data_dir
@@ -26,7 +26,7 @@ from font_loader import get_title_font, get_subtitle_font, get_body_font, get_mo
 from legal_dialog import LegalDocsDialog
 from app_logger import open_logs_folder
 
-def get_app_icon_path() -> Path | None:
+def get_app_icon_path() -> "Path | None":
     """Finds app.ico across development and PyInstaller bundled environments."""
     candidates = [
         Path(__file__).resolve().parent / "app.ico",
@@ -145,13 +145,13 @@ def clear_cache_dir() -> bool:
         return False
 
 class ModernCheckBox(QCheckBox):
-    """Custom pixel-perfect dark checkbox with vector checkmark and clean text antialiasing."""
+    """Custom pixel-perfect dark checkbox with text on left and vector checkmark on far right."""
     def __init__(self, text: str, default_checked: bool = False, parent=None):
         super().__init__(text, parent)
         self.setChecked(default_checked)
         self.setFont(get_body_font(10))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(28)
+        self.setFixedHeight(34)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -160,12 +160,13 @@ class ModernCheckBox(QCheckBox):
 
         rect = self.rect()
         box_size = 18.0
+        box_x = rect.width() - box_size - 4.0
         box_y = (rect.height() - box_size) / 2.0
-        box_rect = QRectF(2.0, box_y, box_size, box_size)
+        box_rect = QRectF(box_x, box_y, box_size, box_size)
 
         if self.isChecked():
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(QColor(0, 120, 212)))
+            painter.setBrush(QBrush(QColor("#0A74DA")))
             painter.drawRoundedRect(box_rect, 4.0, 4.0)
 
             painter.setPen(QPen(QColor(255, 255, 255), 1.8, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
@@ -176,70 +177,68 @@ class ModernCheckBox(QCheckBox):
             p.lineTo(box_rect.left() + 13.6, box_rect.top() + 5.4)
             painter.drawPath(p)
         else:
-            border_c = QColor(0, 120, 212) if self.underMouse() else QColor(58, 58, 68)
-            painter.setPen(QPen(border_c, 1.2))
-            painter.setBrush(QBrush(QColor(26, 26, 30)))
+            border_c = QColor("#0A74DA") if self.underMouse() else QColor("#363945")
+            painter.setPen(QPen(border_c, 1.4))
+            painter.setBrush(QBrush(QColor("#16171B")))
             painter.drawRoundedRect(box_rect, 4.0, 4.0)
 
-        painter.setFont(self.font())
-        painter.setPen(QColor("#E6E6EE"))
-        text_rect = QRectF(28.0, 0, rect.width() - 30.0, rect.height())
-        painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
+        raw_text = self.text()
+        if "<b>" in raw_text or "</b>" in raw_text:
+            doc = QTextDocument()
+            doc.setDefaultFont(self.font())
+            doc.setHtml(f"<div style='color: #FFFFFF; font-family: Segoe UI, sans-serif; font-size: 13px;'>{raw_text}</div>")
+            painter.save()
+            painter.translate(0, (rect.height() - doc.size().height()) / 2.0)
+            doc.drawContents(painter)
+            painter.restore()
+        else:
+            painter.setFont(self.font())
+            painter.setPen(QColor("#FFFFFF"))
+            text_rect = QRectF(0, 0, box_x - 6.0, rect.height())
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, raw_text)
 
 class AppLogoWidget(QWidget):
-    """Shows the official high-resolution orange app icon badge in 'About'."""
+    """Shows the official deep blue app icon badge from Mockup 1 in 'About'."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(64, 64)
-        self._pixmap = None
-        icon_p = get_app_icon_path()
-        if icon_p:
-            ico = QIcon(str(icon_p))
-            if not ico.isNull():
-                self._pixmap = ico.pixmap(128, 128)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
 
-        if self._pixmap and not self._pixmap.isNull():
-            p = QPainterPath()
-            p.addRoundedRect(rect, 16.0, 16.0)
-            painter.setClipPath(p)
-            painter.drawPixmap(rect.toRect(), self._pixmap)
-        else:
-            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-            grad.setColorAt(0.0, QColor("#FF7A29"))
-            grad.setColorAt(1.0, QColor("#E5501B"))
-            painter.setPen(QPen(QColor(255, 255, 255, 45), 1.2))
-            painter.setBrush(QBrush(grad))
-            painter.drawRoundedRect(rect, 16.0, 16.0)
+        grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        grad.setColorAt(0.0, QColor("#0D3B75"))
+        grad.setColorAt(1.0, QColor("#08254E"))
+        painter.setPen(QPen(QColor(255, 255, 255, 30), 1.0))
+        painter.setBrush(QBrush(grad))
+        painter.drawRoundedRect(rect, 16.0, 16.0)
 
-            cx = rect.center().x()
-            cy = rect.center().y()
-            painter.setPen(QPen(QColor(255, 255, 255), 2.2, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
+        cx = rect.center().x()
+        cy = rect.center().y()
+        painter.setPen(QPen(QColor(255, 255, 255), 2.2, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
 
-            mic_w = 9.0
-            mic_h = 15.0
-            painter.drawRoundedRect(QRectF(cx - mic_w/2, cy - 11.0, mic_w, mic_h), mic_w/2, mic_w/2)
+        mic_w = 9.0
+        mic_h = 15.0
+        painter.drawRoundedRect(QRectF(cx - mic_w/2, cy - 11.0, mic_w, mic_h), mic_w/2, mic_w/2)
 
-            p_bracket = QPainterPath()
-            p_bracket.arcMoveTo(QRectF(cx - 8.5, cy - 6.5, 17.0, 14.5), 180)
-            p_bracket.arcTo(QRectF(cx - 8.5, cy - 6.5, 17.0, 14.5), 180, -180)
-            painter.drawPath(p_bracket)
+        p_bracket = QPainterPath()
+        p_bracket.arcMoveTo(QRectF(cx - 8.5, cy - 6.5, 17.0, 14.5), 180)
+        p_bracket.arcTo(QRectF(cx - 8.5, cy - 6.5, 17.0, 14.5), 180, -180)
+        painter.drawPath(p_bracket)
 
-            painter.drawLine(QPoint(int(cx), int(cy + 8.0)), QPoint(int(cx), int(cy + 13.0)))
-            painter.drawLine(QPoint(int(cx - 5.5), int(cy + 13.0)), QPoint(int(cx + 5.5), int(cy + 13.0)))
+        painter.drawLine(QPoint(int(cx), int(cy + 8.0)), QPoint(int(cx), int(cy + 13.0)))
+        painter.drawLine(QPoint(int(cx - 5.5), int(cy + 13.0)), QPoint(int(cx + 5.5), int(cy + 13.0)))
 
 class VectorEyeButton(QPushButton):
-    """Clean vector eye icon button for password visibility toggle."""
+    """Clean vector eye icon button for password visibility toggle inside QLineEdit frame."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(38, 38)
+        self.setFixedSize(28, 28)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setStyleSheet("background: transparent; border: none;")
         self.is_open = False
 
     def set_open(self, open_state: bool):
@@ -250,37 +249,31 @@ class VectorEyeButton(QPushButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        bg = QColor(32, 32, 38) if self.underMouse() else QColor(26, 26, 30)
-        painter.setPen(QPen(QColor(44, 44, 52), 1.0))
-        painter.setBrush(QBrush(bg))
-        painter.drawRoundedRect(rect, 8.0, 8.0)
-
-        cx = rect.center().x()
-        cy = rect.center().y()
-        c = QColor("#FFFFFF") if self.underMouse() else QColor("#8E8E98")
+        cx = self.rect().center().x()
+        cy = self.rect().center().y()
+        c = QColor("#FFFFFF") if self.underMouse() else QColor("#71747F")
 
         painter.setPen(QPen(c, 1.4, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
         p = QPainterPath()
-        p.moveTo(cx - 8.0, cy)
-        p.quadTo(cx, cy - 5.5, cx + 8.0, cy)
-        p.quadTo(cx, cy + 5.5, cx - 8.0, cy)
+        p.moveTo(cx - 7.5, cy)
+        p.quadTo(cx, cy - 5.0, cx + 7.5, cy)
+        p.quadTo(cx, cy + 5.0, cx - 7.5, cy)
         painter.drawPath(p)
 
         painter.setBrush(QBrush(c))
-        painter.drawEllipse(QRectF(cx - 2.2, cy - 2.2, 4.4, 4.4))
+        painter.drawEllipse(QRectF(cx - 2.0, cy - 2.0, 4.0, 4.0))
 
         if not self.is_open:
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawLine(QPoint(int(cx - 6.5), int(cy + 5.5)), QPoint(int(cx + 6.5), int(cy - 5.5)))
+            painter.drawLine(QPoint(int(cx - 6.0), int(cy + 5.0)), QPoint(int(cx + 6.0), int(cy - 5.0)))
 
 class SmoothMicMeter(QWidget):
     """High-FPS studio volume meter with animated pulsing microphone icon."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(28)
+        self.setFixedHeight(20)
         self._target_level = 0.0
         self._current_level = 0.0
 
@@ -296,8 +289,6 @@ class SmoothMicMeter(QWidget):
         self._target_level = max(0.0, min(1.0, val))
 
     def _physics_step(self):
-        if not self.isVisible():
-            return
         if self._target_level > self._current_level:
             self._current_level += (self._target_level - self._current_level) * 0.25
         else:
@@ -308,6 +299,14 @@ class SmoothMicMeter(QWidget):
 
         self.update()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._timer.start()
+
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -316,39 +315,39 @@ class SmoothMicMeter(QWidget):
         h = float(self.height())
         cy = h / 2.0
 
-        mic_cx = 12.0
+        mic_cx = 10.0
         active_ratio = min(1.0, self._current_level * 1.8)
         pulse = 1.0 + active_ratio * 0.12
 
-        r = int(142 + (16 - 142) * active_ratio)
-        g = int(142 + (185 - 142) * active_ratio)
-        b = int(152 + (129 - 152) * active_ratio)
+        r = int(113 + (16 - 113) * active_ratio)
+        g = int(116 + (185 - 116) * active_ratio)
+        b = int(127 + (129 - 127) * active_ratio)
         icon_c = QColor(r, g, b)
 
-        painter.setPen(QPen(icon_c, 1.4 * pulse, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
+        painter.setPen(QPen(icon_c, 1.3 * pulse, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
-        mic_w = 4.6 * pulse
-        mic_h = 7.4 * pulse
-        painter.drawRoundedRect(QRectF(mic_cx - mic_w/2, cy - 6.2, mic_w, mic_h), mic_w/2, mic_w/2)
+        mic_w = 4.2 * pulse
+        mic_h = 6.8 * pulse
+        painter.drawRoundedRect(QRectF(mic_cx - mic_w/2, cy - 5.5, mic_w, mic_h), mic_w/2, mic_w/2)
 
         p = QPainterPath()
-        p.arcMoveTo(QRectF(mic_cx - 4.4, cy - 3.8, 8.8, 7.6), 180)
-        p.arcTo(QRectF(mic_cx - 4.4, cy - 3.8, 8.8, 7.6), 180, -180)
+        p.arcMoveTo(QRectF(mic_cx - 4.0, cy - 3.4, 8.0, 6.8), 180)
+        p.arcTo(QRectF(mic_cx - 4.0, cy - 3.4, 8.0, 6.8), 180, -180)
         painter.drawPath(p)
 
-        painter.drawLine(QPoint(int(mic_cx), int(cy + 3.8)), QPoint(int(mic_cx), int(cy + 6.2)))
-        painter.drawLine(QPoint(int(mic_cx - 2.8), int(cy + 6.2)), QPoint(int(mic_cx + 2.8), int(cy + 6.2)))
+        painter.drawLine(QPoint(int(mic_cx), int(cy + 3.4)), QPoint(int(mic_cx), int(cy + 5.8)))
+        painter.drawLine(QPoint(int(mic_cx - 2.5), int(cy + 5.8)), QPoint(int(mic_cx + 2.5), int(cy + 5.8)))
 
-        bar_x = 30.0
+        bar_x = 26.0
         bar_w = w - bar_x - 4.0
-        bar_h = 6.0
+        bar_h = 5.0
         bar_y = cy - (bar_h / 2.0)
         bar_rect = QRectF(bar_x, bar_y, bar_w, bar_h)
 
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor("#202026")))
-        painter.drawRoundedRect(bar_rect, 3.0, 3.0)
+        painter.setBrush(QBrush(QColor("#202228")))
+        painter.drawRoundedRect(bar_rect, 2.5, 2.5)
 
         fill_w = max(0.0, min(bar_w, bar_w * self._current_level))
         if fill_w > 1.0:
@@ -358,7 +357,7 @@ class SmoothMicMeter(QWidget):
             grad.setColorAt(0.65, QColor("#10B981"))
             grad.setColorAt(1.0, QColor("#34D399"))
             painter.setBrush(QBrush(grad))
-            painter.drawRoundedRect(fill_rect, 3.0, 3.0)
+            painter.drawRoundedRect(fill_rect, 2.5, 2.5)
 
 class SidebarNavButton(QPushButton):
     """Custom sidebar button with clean vector icon and pill selection."""
@@ -398,7 +397,7 @@ class SidebarNavButton(QPushButton):
             icon_color = QColor("#8C8C9A")
 
         center_y = rect.height() / 2.0
-        icon_x = 22.0
+        icon_x = 18.0
         painter.setPen(QPen(icon_color, 1.4, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
@@ -437,18 +436,18 @@ class SidebarNavButton(QPushButton):
 
         painter.setFont(self.font())
         painter.setPen(text_color)
-        text_rect = QRectF(42.0, 0, rect.width() - 48.0, rect.height())
+        text_rect = QRectF(34.0, 0, rect.width() - 38.0, rect.height())
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.button_text)
 
 class CustomThemeCard(QPushButton):
-    """Widget theme card matching mockups."""
+    """Widget theme card matching mockups (single row of 3 cards)."""
     def __init__(self, theme_id: str, title: str, dot_color: str, is_active=False, parent=None):
         super().__init__(parent)
         self.theme_id = theme_id
         self.card_title = title
         self.dot_color = QColor(dot_color)
         self.is_active = is_active
-        self.setFixedHeight(54)
+        self.setFixedHeight(68)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def set_active(self, active: bool):
@@ -461,26 +460,29 @@ class CustomThemeCard(QPushButton):
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        bg = QColor(24, 24, 28)
         if self.is_active:
-            border = QPen(QColor(10, 88, 180), 1.8)
+            bg = QColor(11, 32, 56)
+            border = QPen(QColor(37, 99, 235), 1.6)
+            text_c = QColor("#FFFFFF")
         else:
-            border = QPen(QColor(255, 255, 255, 18), 1.0)
+            bg = QColor(22, 23, 27) if not self.underMouse() else QColor(28, 30, 36)
+            border = QPen(QColor(36, 38, 46) if not self.underMouse() else QColor(56, 60, 74), 1.0)
+            text_c = QColor("#9CA3AF") if not self.underMouse() else QColor("#FFFFFF")
 
         painter.setPen(border)
         painter.setBrush(QBrush(bg))
         painter.drawRoundedRect(rect, 8.0, 8.0)
 
         cx = rect.center().x()
-        cy = rect.top() + 18.0
-        r = 6.0
+        cy = rect.top() + 23.0
+        r = 7.5
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(self.dot_color))
         painter.drawEllipse(QRectF(cx - r, cy - r, r*2, r*2))
 
-        painter.setFont(get_body_font(9, demi_bold=True))
-        painter.setPen(QColor("#FFFFFF" if self.is_active else "#C4C4CE"))
-        text_rect = QRectF(rect.left(), rect.top() + 28.0, rect.width(), 20.0)
+        painter.setFont(get_body_font(10, demi_bold=True))
+        painter.setPen(text_c)
+        text_rect = QRectF(rect.left(), rect.top() + 37.0, rect.width(), 22.0)
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, self.card_title)
 
 
@@ -617,7 +619,7 @@ class SettingsWindow(QDialog):
             Qt.WindowType.Window
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(650, 680)
+        self.setFixedSize(585, 650)
         self.setWindowIcon(get_app_icon())
 
         self.settings = load_settings()
@@ -633,8 +635,21 @@ class SettingsWindow(QDialog):
 
         self.snow_widget = SnowEffectWidget(self.container)
         self.snow_widget.setGeometry(self.container.rect())
-        if self.settings.get("snow_enabled", True):
+        if self.settings.get("snow_enabled", False):
             self.snow_widget.start()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= 48:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._drag_pos is not None and event.buttons() == Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -643,7 +658,7 @@ class SettingsWindow(QDialog):
         if hasattr(self, "snow_widget"):
             self.snow_widget.setGeometry(self.container.rect())
             self.snow_widget.raise_()
-            if self.settings.get("snow_enabled", True):
+            if self.settings.get("snow_enabled", False):
                 self.snow_widget.start()
 
     def hideEvent(self, event):
@@ -677,8 +692,8 @@ class SettingsWindow(QDialog):
         self.container.setObjectName("container")
         self.container.setStyleSheet(f"""
             QFrame#container {{
-                background-color: #121214;
-                border: 1px solid rgba(255, 255, 255, 0.10);
+                background-color: #121316;
+                border: 1px solid #24262E;
                 border-radius: 12px;
                 font-family: "{get_body_font().family()}";
             }}
@@ -690,35 +705,22 @@ class SettingsWindow(QDialog):
         container_layout.setSpacing(0)
 
         header = QFrame(self.container)
-        header.setFixedHeight(48)
+        header.setFixedHeight(46)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(18, 0, 16, 0)
-        header_layout.setSpacing(10)
-
-        header_icon = QLabel(header)
-        header_icon.setFixedSize(22, 22)
-        header_icon.setScaledContents(True)
-        header_icon.setPixmap(get_app_icon().pixmap(32, 32))
-        header_layout.addWidget(header_icon)
+        header_layout.setContentsMargins(20, 0, 16, 0)
+        header_layout.setSpacing(8)
 
         title_lbl = QLabel("VoiceTyping", header)
-        title_lbl.setFont(get_title_font(12, bold=True))
+        title_lbl.setFont(get_title_font(13, bold=True))
         title_lbl.setStyleSheet("color: #FFFFFF;")
 
         ver_lbl = QLabel(f"v{APP_VERSION}", header)
         ver_lbl.setFont(get_body_font(10))
-        ver_lbl.setStyleSheet("color: #70707B; margin-left: 2px;")
+        ver_lbl.setStyleSheet("color: #71747F; margin-left: 2px;")
 
         header_layout.addWidget(title_lbl)
         header_layout.addWidget(ver_lbl)
         header_layout.addStretch()
-
-        self.btn_snow = QPushButton("❄", header)
-        self.btn_snow.setFixedSize(28, 28)
-        self.btn_snow.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_snow.setToolTip("Эффект снегопада")
-        self.btn_snow.clicked.connect(self._toggle_snow)
-        header_layout.addWidget(self.btn_snow)
 
         btn_close = QPushButton("✕", header)
         btn_close.setFixedSize(28, 28)
@@ -726,10 +728,10 @@ class SettingsWindow(QDialog):
         btn_close.setStyleSheet("""
             QPushButton {
                 background: transparent;
-                color: #8E8E98;
+                color: #71747F;
                 border: none;
                 font-size: 14px;
-                border-radius: 4px;
+                border-radius: 6px;
             }
             QPushButton:hover {
                 background: rgba(255, 255, 255, 0.08);
@@ -743,7 +745,7 @@ class SettingsWindow(QDialog):
 
         sep_top = QFrame(self.container)
         sep_top.setFixedHeight(1)
-        sep_top.setStyleSheet("background-color: rgba(255, 255, 255, 0.07);")
+        sep_top.setStyleSheet("background-color: #202227;")
         container_layout.addWidget(sep_top)
 
         body = QFrame(self.container)
@@ -752,11 +754,11 @@ class SettingsWindow(QDialog):
         body_layout.setSpacing(0)
 
         sidebar = QFrame(body)
-        sidebar.setFixedWidth(196)
+        sidebar.setFixedWidth(172)
         sidebar.setStyleSheet("background-color: transparent;")
         sb_layout = QVBoxLayout(sidebar)
-        sb_layout.setContentsMargins(12, 16, 12, 16)
-        sb_layout.setSpacing(6)
+        sb_layout.setContentsMargins(10, 16, 10, 16)
+        sb_layout.setSpacing(4)
 
         self.btn_tab_rec = SidebarNavButton("mic", "Запись", sidebar)
         self.btn_tab_keys = SidebarNavButton("keyboard", "Горячие клавиши", sidebar)
@@ -773,7 +775,7 @@ class SettingsWindow(QDialog):
 
         sep_mid = QFrame(body)
         sep_mid.setFixedWidth(1)
-        sep_mid.setStyleSheet("background-color: rgba(255, 255, 255, 0.07);")
+        sep_mid.setStyleSheet("background-color: #202227;")
         body_layout.addWidget(sep_mid)
 
         self.stack = QStackedWidget(body)
@@ -792,53 +794,35 @@ class SettingsWindow(QDialog):
 
         sep_bot = QFrame(self.container)
         sep_bot.setFixedHeight(1)
-        sep_bot.setStyleSheet("background-color: rgba(255, 255, 255, 0.07);")
+        sep_bot.setStyleSheet("background-color: #202227;")
         container_layout.addWidget(sep_bot)
 
         footer = QFrame(self.container)
-        footer.setFixedHeight(56)
+        footer.setFixedHeight(54)
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(20, 0, 20, 0)
 
-        self.lbl_status = QLabel("Установлена последняя версия", footer)
+        self.lbl_status = QLabel("✓  Установлена последняя версия", footer)
         self.lbl_status.setFont(get_body_font(10))
-        self.lbl_status.setStyleSheet("color: #34D399;")
-
-        self.btn_close_footer = QPushButton("Закрыть", footer)
-        self.btn_close_footer.setFixedSize(96, 32)
-        self.btn_close_footer.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_close_footer.setFont(get_body_font(10))
-        self.btn_close_footer.setStyleSheet("""
-            QPushButton {
-                background-color: #1E1E24;
-                color: #C8C8D4;
-                border: 1px solid #2C2C38;
-                border-radius: 16px;
-            }
-            QPushButton:hover {
-                background-color: #282832;
-                color: #FFFFFF;
-                border-color: #3E3E4C;
-            }
-        """)
-        self.btn_close_footer.clicked.connect(self.close)
+        self.lbl_status.setStyleSheet("color: #10B981;")
 
         self.btn_save = QPushButton("Сохранить", footer)
-        self.btn_save.setFixedSize(126, 32)
+        self.btn_save.setFixedSize(124, 34)
         self.btn_save.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_save.setFont(get_body_font(10, demi_bold=True))
         self._btn_save_default_style = """
             QPushButton {
                 background-color: #FFFFFF;
-                color: #121214;
+                color: #121316;
                 border: none;
-                border-radius: 16px;
+                border-radius: 17px;
+                font-weight: 600;
             }
             QPushButton:hover {
-                background-color: #E6E6EE;
+                background-color: #E5E7EB;
             }
             QPushButton:pressed {
-                background-color: #CCCCCC;
+                background-color: #D1D5DB;
             }
         """
         self.btn_save.setStyleSheet(self._btn_save_default_style)
@@ -846,7 +830,6 @@ class SettingsWindow(QDialog):
 
         footer_layout.addWidget(self.lbl_status)
         footer_layout.addStretch()
-        footer_layout.addWidget(self.btn_close_footer)
         footer_layout.addWidget(self.btn_save)
 
         container_layout.addWidget(footer)
@@ -859,18 +842,20 @@ class SettingsWindow(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet("""
             QScrollArea { background: transparent; border: none; }
-            QScrollBar:vertical { width: 6px; background: transparent; }
-            QScrollBar::handle:vertical { background: #282834; border-radius: 3px; }
+            QScrollBar:vertical { width: 4px; background: transparent; }
+            QScrollBar::handle:vertical { background: #282834; border-radius: 2px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
         """)
 
         w = QWidget()
         w.setStyleSheet("background: transparent;")
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 20, 28, 20)
-        layout.setSpacing(12)
+        layout.setContentsMargins(24, 12, 24, 12)
+        layout.setSpacing(8)
 
         lbl_engine = QLabel("Движок распознавания", w)
         lbl_engine.setFont(get_subtitle_font(11, demi_bold=True))
@@ -882,9 +867,9 @@ class SettingsWindow(QDialog):
         self.cmb_engine.setFont(get_body_font(10))
         self.cmb_engine.setStyleSheet("""
             QComboBox {
-                background-color: #1A1A1E;
+                background-color: #16171B;
                 color: #FFFFFF;
-                border: 1px solid #2C2C34;
+                border: 1px solid #24262E;
                 border-radius: 8px;
                 padding: 0 12px;
             }
@@ -893,89 +878,119 @@ class SettingsWindow(QDialog):
                 width: 24px;
             }
             QComboBox QAbstractItemView {
-                background-color: #1A1A1E;
+                background-color: #16171B;
                 color: #FFFFFF;
-                selection-background-color: #0A3871;
-                border: 1px solid #2C2C34;
+                selection-background-color: #0B284D;
+                border: 1px solid #24262E;
             }
         """)
-        self.cmb_engine.addItem("Умный гибрид (Groq Cloud + Vosk)", "auto")
-        self.cmb_engine.addItem("Только офлайн (Vosk — без интернета)", "vosk")
-        self.cmb_engine.addItem("Только облако (Groq Cloud)", "groq")
+        self.cmb_engine.addItem("Умный гибрид (Faster-Whisper + Vosk)", "auto")
+        self.cmb_engine.addItem("Локальный Faster-Whisper (высокое качество)", "local_fast")
+        self.cmb_engine.addItem("Только офлайн (Vosk — лёгкий, стриминг)", "vosk")
+        self.cmb_engine.addItem("Облачный Groq API (нужен ключ)", "groq")
         self.cmb_engine.currentIndexChanged.connect(self._on_engine_changed)
         layout.addWidget(self.cmb_engine)
 
-        lbl_api = QLabel("Groq API", w)
+        # Whisper container
+        self.whisper_widget = QWidget(w)
+        ww_layout = QVBoxLayout(self.whisper_widget)
+        ww_layout.setContentsMargins(0, 0, 0, 0)
+        ww_layout.setSpacing(6)
+
+        self.lbl_whisper_model = QLabel("Размер модели Whisper", self.whisper_widget)
+        self.lbl_whisper_model.setFont(get_subtitle_font(11, demi_bold=True))
+        self.lbl_whisper_model.setStyleSheet("color: #FFFFFF;")
+        ww_layout.addWidget(self.lbl_whisper_model)
+
+        self.cmb_whisper_model = QComboBox(self.whisper_widget)
+        self.cmb_whisper_model.setFixedHeight(38)
+        self.cmb_whisper_model.setFont(get_body_font(10))
+        self.cmb_whisper_model.setStyleSheet(self.cmb_engine.styleSheet())
+        self.cmb_whisper_model.addItem("Стандарт (480 МБ — баланс скорости и качества)", "small")
+        self.cmb_whisper_model.addItem("Мини (75 МБ — быстрый, низкое качество)", "tiny")
+        self.cmb_whisper_model.addItem("Базовый (145 МБ — быстрый, среднее качество)", "base")
+        self.cmb_whisper_model.addItem("Продвинутый (1.5 ГБ — высокое качество)", "medium")
+        self.cmb_whisper_model.addItem("Максимум (1.6 ГБ — лучшее качество)", "large-v3-turbo")
+        ww_layout.addWidget(self.cmb_whisper_model)
+        layout.addWidget(self.whisper_widget)
+
+        # Groq API container
+        self.groq_widget = QWidget(w)
+        gw_layout = QVBoxLayout(self.groq_widget)
+        gw_layout.setContentsMargins(0, 0, 0, 0)
+        gw_layout.setSpacing(6)
+
+        lbl_api = QLabel("Groq API", self.groq_widget)
         lbl_api.setFont(get_subtitle_font(11, demi_bold=True))
         lbl_api.setStyleSheet("color: #FFFFFF;")
-        layout.addWidget(lbl_api)
+        gw_layout.addWidget(lbl_api)
 
         api_row = QHBoxLayout()
         api_row.setSpacing(10)
 
-        self.inp_api = QLineEdit(w)
-        self.inp_api.setEchoMode(QLineEdit.EchoMode.Password)
-        self.inp_api.setFixedHeight(38)
-        self.inp_api.setFont(get_body_font(10))
-        self.inp_api.setStyleSheet("""
-            QLineEdit {
-                background-color: #1A1A1E;
-                color: #FFFFFF;
-                border: 1px solid #2C2C34;
+        self.inp_frame = QFrame(self.groq_widget)
+        self.inp_frame.setObjectName("inp_frame")
+        self.inp_frame.setFixedHeight(38)
+        self.inp_frame.setStyleSheet("""
+            QFrame#inp_frame {
+                background-color: #16171B;
+                border: 1px solid #24262E;
                 border-radius: 8px;
-                padding: 0 12px;
             }
-            QLineEdit:focus {
-                border-color: #0A58B4;
+            QFrame#inp_frame:hover {
+                border-color: #323540;
             }
         """)
-        api_row.addWidget(self.inp_api)
+        if_layout = QHBoxLayout(self.inp_frame)
+        if_layout.setContentsMargins(12, 0, 6, 0)
+        if_layout.setSpacing(4)
 
-        self.btn_eye = VectorEyeButton(w)
+        self.inp_api = QLineEdit(self.inp_frame)
+        self.inp_api.setEchoMode(QLineEdit.EchoMode.Password)
+        self.inp_api.setFont(get_body_font(10))
+        self.inp_api.setStyleSheet("QLineEdit { background: transparent; color: #FFFFFF; border: none; padding: 0; }")
+        if_layout.addWidget(self.inp_api)
+
+        self.btn_eye = VectorEyeButton(self.inp_frame)
         self.btn_eye.clicked.connect(self._toggle_api_visibility)
-        api_row.addWidget(self.btn_eye)
+        if_layout.addWidget(self.btn_eye)
 
-        self.btn_check_api = QPushButton("Проверить ключ", w)
-        self.btn_check_api.setFixedSize(130, 38)
+        api_row.addWidget(self.inp_frame, stretch=1)
+
+        self.btn_check_api = QPushButton("Проверить ключ", self.groq_widget)
+        self.btn_check_api.setFixedSize(124, 38)
         self.btn_check_api.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_check_api.setFont(get_body_font(10, demi_bold=True))
         self.btn_check_api.setStyleSheet("""
             QPushButton {
-                background-color: #222228;
-                color: #E6E6EE;
-                border: 1px solid #363640;
+                background-color: #22242B;
+                color: #FFFFFF;
+                border: 1px solid #323540;
                 border-radius: 8px;
             }
             QPushButton:hover {
-                background-color: #2B2B33;
-                border-color: #4A4A58;
+                background-color: #2A2D37;
+                border-color: #3E4250;
             }
         """)
         self.btn_check_api.clicked.connect(self._check_api_key_async)
         api_row.addWidget(self.btn_check_api)
 
-        layout.addLayout(api_row)
+        gw_layout.addLayout(api_row)
 
-        lbl_api_link = QLabel('<a href="https://console.groq.com/keys" style="color: #3B82F6; text-decoration: underline;">Получить API-ключ на console.groq.com ↗</a>', w)
+        lbl_api_link = QLabel('<a href="https://console.groq.com/keys" style="color: #3B82F6; text-decoration: underline;">Получить API-ключ на console.groq.com ↗</a>', self.groq_widget)
         lbl_api_link.setFont(get_body_font(10))
         lbl_api_link.setOpenExternalLinks(True)
-        layout.addWidget(lbl_api_link)
+        gw_layout.addWidget(lbl_api_link)
 
-        self.lbl_api_hint = QLabel(w)
-        self.lbl_api_hint.setFont(get_body_font(9))
-        self.lbl_api_hint.setWordWrap(True)
-        self.lbl_api_hint.setStyleSheet("color: #F87171; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 6px; padding: 6px 10px;")
-        self.lbl_api_hint.hide()
-        layout.addWidget(self.lbl_api_hint)
-
-        self.btn_toggle_network = QPushButton("Настройки прокси и сети ▾", w)
+        self.btn_toggle_network = QPushButton("Настройки прокси и сети ▾", self.groq_widget)
         self.btn_toggle_network.setFixedHeight(24)
         self.btn_toggle_network.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_toggle_network.setFont(get_body_font(9))
         self.btn_toggle_network.setStyleSheet("""
             QPushButton {
                 background: transparent;
-                color: #8E8E98;
+                color: #71747F;
                 border: none;
                 text-align: left;
                 padding: 0;
@@ -985,17 +1000,17 @@ class SettingsWindow(QDialog):
             }
         """)
         self.btn_toggle_network.clicked.connect(self._toggle_network_frame)
-        layout.addWidget(self.btn_toggle_network)
+        gw_layout.addWidget(self.btn_toggle_network)
 
-        self.frame_network = QFrame(w)
-        self.frame_network.setStyleSheet("background: #16161A; border: 1px solid #282830; border-radius: 8px;")
+        self.frame_network = QFrame(self.groq_widget)
+        self.frame_network.setStyleSheet("background: #16171B; border: 1px solid #24262E; border-radius: 8px;")
         fn_layout = QVBoxLayout(self.frame_network)
         fn_layout.setContentsMargins(12, 10, 12, 10)
         fn_layout.setSpacing(6)
 
         lbl_proxy = QLabel("Прокси (HTTP / SOCKS5, опционально):", self.frame_network)
         lbl_proxy.setFont(get_body_font(9))
-        lbl_proxy.setStyleSheet("color: #A4A4B0; border: none;")
+        lbl_proxy.setStyleSheet("color: #A0A3AD; border: none;")
         fn_layout.addWidget(lbl_proxy)
 
         self.inp_proxy = QLineEdit(self.frame_network)
@@ -1004,21 +1019,21 @@ class SettingsWindow(QDialog):
         self.inp_proxy.setFont(get_body_font(9))
         self.inp_proxy.setStyleSheet("""
             QLineEdit {
-                background-color: #1F1F24;
+                background-color: #1A1C22;
                 color: #FFFFFF;
-                border: 1px solid #30303A;
+                border: 1px solid #2E313C;
                 border-radius: 6px;
                 padding: 0 8px;
             }
             QLineEdit:focus {
-                border-color: #0A58B4;
+                border-color: #2563EB;
             }
         """)
         fn_layout.addWidget(self.inp_proxy)
 
         lbl_base_url = QLabel("Кастомный Base URL (опционально, для зеркал):", self.frame_network)
         lbl_base_url.setFont(get_body_font(9))
-        lbl_base_url.setStyleSheet("color: #A4A4B0; border: none;")
+        lbl_base_url.setStyleSheet("color: #A0A3AD; border: none;")
         fn_layout.addWidget(lbl_base_url)
 
         self.inp_base_url = QLineEdit(self.frame_network)
@@ -1029,9 +1044,16 @@ class SettingsWindow(QDialog):
         fn_layout.addWidget(self.inp_base_url)
 
         self.frame_network.hide()
-        layout.addWidget(self.frame_network)
+        gw_layout.addWidget(self.frame_network)
 
-        layout.addSpacing(4)
+        layout.addWidget(self.groq_widget)
+
+        self.lbl_api_hint = QLabel(w)
+        self.lbl_api_hint.setFont(get_body_font(9))
+        self.lbl_api_hint.setWordWrap(True)
+        self.lbl_api_hint.setStyleSheet("color: #F87171; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 6px; padding: 6px 10px;")
+        self.lbl_api_hint.hide()
+        layout.addWidget(self.lbl_api_hint)
 
         lbl_mic = QLabel("Микрофон", w)
         lbl_mic.setFont(get_subtitle_font(11, demi_bold=True))
@@ -1041,25 +1063,7 @@ class SettingsWindow(QDialog):
         self.cmb_mic = QComboBox(w)
         self.cmb_mic.setFixedHeight(38)
         self.cmb_mic.setFont(get_body_font(10))
-        self.cmb_mic.setStyleSheet("""
-            QComboBox {
-                background-color: #1A1A1E;
-                color: #FFFFFF;
-                border: 1px solid #2C2C34;
-                border-radius: 8px;
-                padding: 0 12px;
-            }
-            QComboBox::drop-down {
-                border: none;
-                width: 24px;
-            }
-            QComboBox QAbstractItemView {
-                background-color: #1A1A1E;
-                color: #FFFFFF;
-                selection-background-color: #0A3871;
-                border: 1px solid #2C2C34;
-            }
-        """)
+        self.cmb_mic.setStyleSheet(self.cmb_engine.styleSheet())
         devices = get_audio_input_devices()
         self.cmb_mic.addItem("По умолчанию", None)
         for idx, dev_name in devices:
@@ -1069,8 +1073,6 @@ class SettingsWindow(QDialog):
         self.mic_meter = SmoothMicMeter(w)
         layout.addWidget(self.mic_meter)
 
-        layout.addSpacing(6)
-
         lbl_lang = QLabel("Язык распознавания", w)
         lbl_lang.setFont(get_subtitle_font(11, demi_bold=True))
         lbl_lang.setStyleSheet("color: #FFFFFF;")
@@ -1079,13 +1081,11 @@ class SettingsWindow(QDialog):
         self.cmb_lang = QComboBox(w)
         self.cmb_lang.setFixedHeight(38)
         self.cmb_lang.setFont(get_body_font(10))
-        self.cmb_lang.setStyleSheet(self.cmb_mic.styleSheet())
+        self.cmb_lang.setStyleSheet(self.cmb_engine.styleSheet())
         self.cmb_lang.addItem("Авто", "auto")
         self.cmb_lang.addItem("Русский (ru)", "ru")
         self.cmb_lang.addItem("English (en)", "en")
         layout.addWidget(self.cmb_lang)
-
-        layout.addSpacing(6)
 
         lbl_proc = QLabel("Обработка текста", w)
         lbl_proc.setFont(get_subtitle_font(11, demi_bold=True))
@@ -1105,8 +1105,8 @@ class SettingsWindow(QDialog):
         """Tab 2: Горячие клавиши (Mockup 3)"""
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 22, 28, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(10)
 
         lbl_hk = QLabel("Клавиша записи", w)
         lbl_hk.setFont(get_subtitle_font(11, demi_bold=True))
@@ -1117,31 +1117,31 @@ class SettingsWindow(QDialog):
         hk_row.setSpacing(10)
 
         self.lbl_current_key = QLabel("F8", w)
-        self.lbl_current_key.setFixedHeight(40)
+        self.lbl_current_key.setFixedHeight(42)
         self.lbl_current_key.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_current_key.setFont(get_mono_font(11, bold=True))
+        self.lbl_current_key.setFont(get_mono_font(12, bold=True))
         self.lbl_current_key.setStyleSheet("""
-            background-color: #1A1A1E;
+            background-color: #16171B;
             color: #FFFFFF;
-            border: 1px solid #2C2C34;
+            border: 1px solid #24262E;
             border-radius: 8px;
         """)
         hk_row.addWidget(self.lbl_current_key, stretch=1)
 
-        self.btn_rebind = QPushButton("Переназначить", w)
-        self.btn_rebind.setFixedSize(145, 40)
+        self.btn_rebind = QPushButton("🔄 Переназначить", w)
+        self.btn_rebind.setFixedSize(150, 42)
         self.btn_rebind.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_rebind.setFont(get_body_font(10, demi_bold=True))
         self.btn_rebind.setStyleSheet("""
             QPushButton {
-                background-color: #222228;
-                color: #E6E6EE;
-                border: 1px solid #363640;
+                background-color: #22242B;
+                color: #FFFFFF;
+                border: 1px solid #323540;
                 border-radius: 8px;
             }
             QPushButton:hover {
-                background-color: #2B2B33;
-                border-color: #4A4A58;
+                background-color: #2A2D37;
+                border-color: #3E4250;
             }
         """)
         self.btn_rebind.clicked.connect(self._start_listening_key)
@@ -1150,7 +1150,8 @@ class SettingsWindow(QDialog):
 
         lbl_hk_hint = QLabel("Нажмите новую клавишу, чтобы изменить сочетание.", w)
         lbl_hk_hint.setFont(get_body_font(9))
-        lbl_hk_hint.setStyleSheet("color: #70707B;")
+        lbl_hk_hint.setWordWrap(True)
+        lbl_hk_hint.setStyleSheet("color: #71747F;")
         layout.addWidget(lbl_hk_hint)
 
         layout.addSpacing(6)
@@ -1164,20 +1165,20 @@ class SettingsWindow(QDialog):
         seg_box.setFixedHeight(42)
         seg_box.setStyleSheet("""
             QFrame {
-                background-color: #1A1A1E;
-                border: 1px solid #2C2C34;
+                background-color: #16171B;
+                border: 1px solid #24262E;
                 border-radius: 8px;
             }
         """)
         seg_layout = QHBoxLayout(seg_box)
-        seg_layout.setContentsMargins(4, 4, 4, 4)
+        seg_layout.setContentsMargins(3, 3, 3, 3)
         seg_layout.setSpacing(4)
 
         self.btn_mode_hold = QPushButton("Удерживать клавишу", seg_box)
         self.btn_mode_toggle = QPushButton("Одно нажатие", seg_box)
 
         for b in [self.btn_mode_hold, self.btn_mode_toggle]:
-            b.setFixedHeight(32)
+            b.setFixedHeight(34)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFont(get_body_font(10, demi_bold=True))
 
@@ -1190,7 +1191,7 @@ class SettingsWindow(QDialog):
         lbl_mode_hint = QLabel("«Удерживать» — запись идёт, пока клавиша зажата. «Одно нажатие» — старт и стоп разными нажатиями.", w)
         lbl_mode_hint.setWordWrap(True)
         lbl_mode_hint.setFont(get_body_font(9))
-        lbl_mode_hint.setStyleSheet("color: #70707B;")
+        lbl_mode_hint.setStyleSheet("color: #71747F;")
         layout.addWidget(lbl_mode_hint)
 
         layout.addSpacing(6)
@@ -1215,7 +1216,7 @@ class SettingsWindow(QDialog):
         """Tab 3: Общее (Mockup 2)"""
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 18, 28, 16)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(10)
 
         lbl_theme = QLabel("Оформление виджета", w)
@@ -1223,25 +1224,21 @@ class SettingsWindow(QDialog):
         lbl_theme.setStyleSheet("color: #FFFFFF;")
         layout.addWidget(lbl_theme)
 
-        theme_grid = QGridLayout()
-        theme_grid.setContentsMargins(0, 0, 0, 0)
-        theme_grid.setHorizontalSpacing(10)
-        theme_grid.setVerticalSpacing(10)
+        theme_row = QHBoxLayout()
+        theme_row.setContentsMargins(0, 0, 0, 0)
+        theme_row.setSpacing(10)
 
         self.theme_cards = [
-            CustomThemeCard("claude", "Claude", "#E2555F", parent=w),
-            CustomThemeCard("cyan", "Cyan", "#06B6D4", parent=w),
-            CustomThemeCard("emerald", "Emerald", "#10B981", parent=w),
-            CustomThemeCard("purple", "Violet", "#8B5CF6", parent=w),
-            CustomThemeCard("crimson", "Crimson", "#EF4444", parent=w),
-            CustomThemeCard("amber", "Amber", "#F59E0B", parent=w),
+            CustomThemeCard("dark", "Тёмная", "#10B981", parent=w),
+            CustomThemeCard("light", "Светлая", "#3B82F6", parent=w),
+            CustomThemeCard("minimal", "Минимал", "#F97316", parent=w),
         ]
 
-        for i, c in enumerate(self.theme_cards):
+        for c in self.theme_cards:
             c.clicked.connect(lambda checked=False, card=c: self._select_theme_card(card.theme_id))
-            theme_grid.addWidget(c, i // 3, i % 3)
+            theme_row.addWidget(c)
 
-        layout.addLayout(theme_grid)
+        layout.addLayout(theme_row)
         layout.addSpacing(6)
 
         lbl_sys = QLabel("Поведение системы", w)
@@ -1250,56 +1247,16 @@ class SettingsWindow(QDialog):
         layout.addWidget(lbl_sys)
 
         self.cb_sound = ModernCheckBox("Звуковые сигналы", True, w)
-        layout.addWidget(self.cb_sound)
-
-        vol_row = QHBoxLayout()
-        vol_row.setContentsMargins(26, 0, 10, 0)
-        vol_row.setSpacing(10)
-        self.slider_vol = QSlider(Qt.Orientation.Horizontal, w)
-        self.slider_vol.setRange(0, 100)
-        self.slider_vol.setFixedHeight(18)
-        self.slider_vol.setStyleSheet("""
-            QSlider::groove:horizontal {
-                height: 4px;
-                background: #282834;
-                border-radius: 2px;
-            }
-            QSlider::sub-page:horizontal {
-                background: #0A58B4;
-                border-radius: 2px;
-            }
-            QSlider::handle:horizontal {
-                background: #FFFFFF;
-                border: 1px solid #0A58B4;
-                width: 14px;
-                margin-top: -5px;
-                margin-bottom: -5px;
-                border-radius: 7px;
-            }
-        """)
-        self.lbl_vol_val = QLabel("50%", w)
-        self.lbl_vol_val.setFixedWidth(36)
-        self.lbl_vol_val.setFont(get_body_font(10))
-        self.lbl_vol_val.setStyleSheet("color: #A4A4B0;")
-        self.slider_vol.valueChanged.connect(lambda v: self.lbl_vol_val.setText(f"{v}%"))
-        vol_row.addWidget(self.slider_vol)
-        vol_row.addWidget(self.lbl_vol_val)
-        layout.addLayout(vol_row)
-        self.cb_sound.toggled.connect(self.slider_vol.setEnabled)
-
-        self.cb_autostart = ModernCheckBox("Автозапуск с Windows", False, w)
+        self.cb_autostart = ModernCheckBox("Автозапуск с <b>Windows</b>", False, w)
         self.cb_stream = ModernCheckBox("Потоковый предпросмотр", True, w)
         self.cb_updates = ModernCheckBox("Проверка обновлений", True, w)
         self.cb_tray_close = ModernCheckBox("Сворачивать в трей при закрытии", True, w)
-        self.cb_snow = ModernCheckBox("Падающий снег в настройках", True, w)
-        self.cb_snow.toggled.connect(self._on_snow_cb_toggled)
 
+        layout.addWidget(self.cb_sound)
         layout.addWidget(self.cb_autostart)
         layout.addWidget(self.cb_stream)
         layout.addWidget(self.cb_updates)
         layout.addWidget(self.cb_tray_close)
-        layout.addWidget(self.cb_snow)
-
 
         layout.addSpacing(6)
 
@@ -1309,11 +1266,11 @@ class SettingsWindow(QDialog):
         layout.addWidget(lbl_data)
 
         card_cache = QFrame(w)
-        card_cache.setFixedHeight(44)
+        card_cache.setFixedHeight(46)
         card_cache.setStyleSheet("""
             QFrame {
-                background-color: #1A1A1E;
-                border: 1px solid #282830;
+                background-color: #16171B;
+                border: 1px solid #24262E;
                 border-radius: 8px;
             }
         """)
@@ -1323,29 +1280,37 @@ class SettingsWindow(QDialog):
         sz = get_cache_size_mb()
         self.lbl_cache_info = QLabel(f"Кэш распознавания — {sz} МБ", card_cache)
         self.lbl_cache_info.setFont(get_body_font(10))
-        self.lbl_cache_info.setStyleSheet("color: #E6E6EE; border: none;")
+        self.lbl_cache_info.setStyleSheet("color: #FFFFFF; border: none;")
         cc_layout.addWidget(self.lbl_cache_info)
         cc_layout.addStretch()
 
         btn_clear = QPushButton("Очистить", card_cache)
-        btn_clear.setFixedSize(90, 28)
+        btn_clear.setFixedSize(88, 30)
         btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_clear.setFont(get_body_font(9))
+        btn_clear.setFont(get_body_font(9, demi_bold=True))
         btn_clear.setStyleSheet("""
             QPushButton {
-                background-color: #222228;
-                color: #E6E6EE;
-                border: 1px solid #363640;
+                background-color: #22242B;
+                color: #FFFFFF;
+                border: 1px solid #323540;
                 border-radius: 6px;
             }
             QPushButton:hover {
-                background-color: #2B2B33;
-                border-color: #4A4A58;
+                background-color: #2A2D37;
+                border-color: #3E4250;
             }
         """)
         btn_clear.clicked.connect(self._clear_cache_clicked)
         cc_layout.addWidget(btn_clear)
         layout.addWidget(card_cache)
+
+        # Hidden sound volume slider kept for internal setting compatibility
+        self.slider_vol = QSlider(Qt.Orientation.Horizontal, w)
+        self.slider_vol.setRange(0, 100)
+        self.slider_vol.setValue(50)
+        self.slider_vol.hide()
+        self.cb_snow = ModernCheckBox("", True, w)
+        self.cb_snow.hide()
 
         layout.addStretch()
         return w
@@ -1354,8 +1319,8 @@ class SettingsWindow(QDialog):
         """Tab 4: О приложении (Mockup 1)"""
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.setContentsMargins(28, 26, 28, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 22, 24, 18)
+        layout.setSpacing(12)
 
         top_box = QVBoxLayout()
         top_box.setSpacing(6)
@@ -1380,11 +1345,11 @@ class SettingsWindow(QDialog):
         layout.addSpacing(10)
 
         card_upd = QFrame(w)
-        card_upd.setFixedHeight(44)
+        card_upd.setFixedHeight(46)
         card_upd.setStyleSheet("""
             QFrame {
-                background-color: #1A1A1E;
-                border: 1px solid #282830;
+                background-color: #16171B;
+                border: 1px solid #24262E;
                 border-radius: 8px;
             }
         """)
@@ -1393,7 +1358,7 @@ class SettingsWindow(QDialog):
 
         lbl_upd = QLabel("Проверка обновлений", card_upd)
         lbl_upd.setFont(get_body_font(10))
-        lbl_upd.setStyleSheet("color: #E6E6EE; border: none;")
+        lbl_upd.setStyleSheet("color: #FFFFFF; border: none;")
         cu_layout.addWidget(lbl_upd)
         cu_layout.addStretch()
 
@@ -1403,52 +1368,28 @@ class SettingsWindow(QDialog):
         cu_layout.addWidget(self.lbl_card_upd_status)
 
         self.btn_chk_updates = QPushButton("Проверить", card_upd)
-        self.btn_chk_updates.setFixedSize(100, 28)
+        self.btn_chk_updates.setFixedSize(96, 30)
         self.btn_chk_updates.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_chk_updates.setFont(get_body_font(9))
+        self.btn_chk_updates.setFont(get_body_font(9, demi_bold=True))
         self.btn_chk_updates.setStyleSheet("""
             QPushButton {
-                background-color: #222228;
-                color: #E6E6EE;
-                border: 1px solid #363640;
+                background-color: #22242B;
+                color: #FFFFFF;
+                border: 1px solid #323540;
                 border-radius: 6px;
             }
             QPushButton:hover {
-                background-color: #2B2B33;
-                border-color: #4A4A58;
+                background-color: #2A2D37;
+                border-color: #3E4250;
             }
         """)
         self.btn_chk_updates.clicked.connect(self._manual_check_updates)
         cu_layout.addWidget(self.btn_chk_updates)
         layout.addWidget(card_upd)
 
-        layout.addSpacing(8)
+        layout.addSpacing(10)
 
-        btn_privacy = QPushButton("Политика конфиденциальности", w)
-        btn_terms = QPushButton("Условия использования", w)
-        for b, tab_idx in [(btn_privacy, 0), (btn_terms, 1)]:
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setFont(get_body_font(10))
-            b.setStyleSheet("""
-                QPushButton {
-                    background: transparent;
-                    color: #3B82F6;
-                    border: none;
-                    text-align: left;
-                    text-decoration: underline;
-                    padding: 3px 0;
-                }
-                QPushButton:hover {
-                    color: #60A5FA;
-                }
-            """)
-            b.clicked.connect(lambda checked=False, idx=tab_idx: self._open_legal_docs(idx))
-            layout.addWidget(b)
-
-        btn_logs = QPushButton("Открыть журнал работы (логи)", w)
-        btn_logs.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_logs.setFont(get_body_font(10))
-        btn_logs.setStyleSheet("""
+        link_style = """
             QPushButton {
                 background: transparent;
                 color: #3B82F6;
@@ -1460,25 +1401,41 @@ class SettingsWindow(QDialog):
             QPushButton:hover {
                 color: #60A5FA;
             }
-        """)
-        btn_logs.clicked.connect(lambda checked=False: open_logs_folder())
-        layout.addWidget(btn_logs)
+        """
 
-        ext_links = [
-            ("Журнал изменений на GitHub", "https://github.com/wesiks/VoiceTyping/releases"),
-            ("Сообщить о проблеме", "https://github.com/wesiks/VoiceTyping/issues")
-        ]
-        for link_text, link_url in ext_links:
-            lbl = QLabel(f'<a href="{link_url}" style="color: #3B82F6; text-decoration: underline;">{link_text}</a>', w)
-            lbl.setFont(get_body_font(10))
-            lbl.setOpenExternalLinks(True)
-            layout.addWidget(lbl)
+        btn_changelog = QPushButton("Журнал изменений", w)
+        btn_changelog.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_changelog.setFont(get_body_font(10))
+        btn_changelog.setStyleSheet(link_style)
+        btn_changelog.clicked.connect(lambda checked=False: webbrowser.open("https://github.com/wesiks/VoiceTyping/releases"))
+        layout.addWidget(btn_changelog)
+
+        btn_privacy = QPushButton("Политика конфиденциальности", w)
+        btn_privacy.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_privacy.setFont(get_body_font(10))
+        btn_privacy.setStyleSheet(link_style)
+        btn_privacy.clicked.connect(lambda checked=False: self._open_legal_docs(0))
+        layout.addWidget(btn_privacy)
+
+        btn_terms = QPushButton("Условия использования", w)
+        btn_terms.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_terms.setFont(get_body_font(10))
+        btn_terms.setStyleSheet(link_style)
+        btn_terms.clicked.connect(lambda checked=False: self._open_legal_docs(1))
+        layout.addWidget(btn_terms)
+
+        btn_issue = QPushButton("Сообщить о проблеме", w)
+        btn_issue.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_issue.setFont(get_body_font(10))
+        btn_issue.setStyleSheet(link_style)
+        btn_issue.clicked.connect(lambda checked=False: webbrowser.open("https://github.com/wesiks/VoiceTyping/issues"))
+        layout.addWidget(btn_issue)
 
         layout.addStretch()
 
         lbl_copy = QLabel("© 2026 VoiceTyping. Все права защищены.", w)
         lbl_copy.setFont(get_body_font(9))
-        lbl_copy.setStyleSheet("color: #5E5E68;")
+        lbl_copy.setStyleSheet("color: #525660;")
         lbl_copy.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(lbl_copy)
 
@@ -1490,8 +1447,8 @@ class SettingsWindow(QDialog):
         card.setFixedHeight(44)
         card.setStyleSheet("""
             QFrame {
-                background-color: #1A1A1E;
-                border: 1px solid #282830;
+                background-color: #16171B;
+                border: 1px solid #24262E;
                 border-radius: 8px;
             }
         """)
@@ -1500,16 +1457,16 @@ class SettingsWindow(QDialog):
 
         lbl_t = QLabel(title, card)
         lbl_t.setFont(get_body_font(10))
-        lbl_t.setStyleSheet("color: #E6E6EE; border: none;")
+        lbl_t.setStyleSheet("color: #FFFFFF; border: none;")
         c_layout.addWidget(lbl_t)
         c_layout.addStretch()
 
         lbl_b = QLabel(key_badge, card)
         lbl_b.setFont(get_mono_font(9, bold=True))
         lbl_b.setStyleSheet("""
-            background-color: #26262E;
-            color: #C8C8D4;
-            border: 1px solid #3A3A44;
+            background-color: #22242B;
+            color: #A0A3AD;
+            border: 1px solid #323540;
             border-radius: 4px;
             padding: 3px 8px;
         """)
@@ -1596,11 +1553,11 @@ class SettingsWindow(QDialog):
     def _set_activation_mode(self, mode: str):
         self.settings["activation_mode"] = mode
         if mode == "hold":
-            self.btn_mode_hold.setStyleSheet("background-color: #0A3871; color: #FFFFFF; border: none; border-radius: 6px;")
+            self.btn_mode_hold.setStyleSheet("background-color: #0B284D; color: #FFFFFF; border: none; border-radius: 6px;")
             self.btn_mode_toggle.setStyleSheet("background-color: transparent; color: #8E8E98; border: none;")
         else:
             self.btn_mode_hold.setStyleSheet("background-color: transparent; color: #8E8E98; border: none;")
-            self.btn_mode_toggle.setStyleSheet("background-color: #0A3871; color: #FFFFFF; border: none; border-radius: 6px;")
+            self.btn_mode_toggle.setStyleSheet("background-color: #0B284D; color: #FFFFFF; border: none; border-radius: 6px;")
 
     def _toggle_api_visibility(self):
         if self.inp_api.echoMode() == QLineEdit.EchoMode.Password:
@@ -1624,15 +1581,24 @@ class SettingsWindow(QDialog):
 
     def _on_engine_changed(self):
         mode = self.cmb_engine.currentData()
+        if hasattr(self, "whisper_widget"):
+            self.whisper_widget.setVisible(mode in ("auto", "local_fast"))
+        if hasattr(self, "groq_widget"):
+            self.groq_widget.setVisible(mode == "groq")
+
         if mode == "vosk":
-            self.inp_api.setEnabled(False)
-            self.btn_check_api.setEnabled(False)
-            self.lbl_api_hint.setText("В режиме «Только офлайн» интернет, VPN и API-ключ не требуются. Распознавание выполняется локально на вашем ПК.")
+            self.lbl_api_hint.setText("В режиме «Только Vosk» интернет, VPN и API-ключ не требуются. Распознавание выполняется локально (лёгкая модель).")
             self.lbl_api_hint.setStyleSheet("color: #34D399; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 6px; padding: 6px 10px;")
             self.lbl_api_hint.show()
-        else:
-            self.inp_api.setEnabled(True)
-            self.btn_check_api.setEnabled(True)
+        elif mode == "local_fast":
+            self.lbl_api_hint.setText("🚀 Faster-Whisper — качество как у облака, но полностью локально. Модель скачивается автоматически. API-ключ НЕ нужен.")
+            self.lbl_api_hint.setStyleSheet("color: #60A5FA; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 6px; padding: 6px 10px;")
+            self.lbl_api_hint.show()
+        elif mode == "auto":
+            self.lbl_api_hint.setText("✨ Умный режим: Faster-Whisper для точного текста + Vosk для стриминга. Всё локально, API-ключ НЕ нужен.")
+            self.lbl_api_hint.setStyleSheet("color: #34D399; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 6px; padding: 6px 10px;")
+            self.lbl_api_hint.show()
+        else:  # groq
             self.lbl_api_hint.hide()
 
     def _check_api_key_async(self):
@@ -1699,9 +1665,21 @@ class SettingsWindow(QDialog):
                         self.lbl_api_hint.setStyleSheet("color: #F87171; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 6px; padding: 6px 10px;")
                         self.lbl_api_hint.show()
 
-            QTimer.singleShot(0, _done)
+            self._api_check_result_done = _done
+            from PyQt6.QtCore import QMetaObject, Qt as QtCoreQt
+            QMetaObject.invokeMethod(self, "_on_api_check_done", QtCoreQt.ConnectionType.QueuedConnection)
 
         threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_api_check_done(self):
+        """Thread-safe slot called on the main thread after API check completes."""
+        if hasattr(self, '_api_check_result_done') and self._api_check_result_done:
+            self._api_check_result_done()
+
+    def _on_update_check_done(self):
+        """Thread-safe slot called on the main thread after update check completes."""
+        if hasattr(self, '_update_check_result_done') and self._update_check_result_done:
+            self._update_check_result_done()
 
     def _start_listening_key(self):
         self._is_listening_hotkey = True
@@ -1788,7 +1766,9 @@ class SettingsWindow(QDialog):
                         self.lbl_card_upd_status.setStyleSheet("color: #34D399; border: none; margin-right: 8px;")
                     self.lbl_status.setText(msg)
                     self.lbl_status.setStyleSheet("color: #34D399;")
-            QTimer.singleShot(0, _done)
+            self._update_check_result_done = _done
+            from PyQt6.QtCore import QMetaObject, Qt as QtCoreQt
+            QMetaObject.invokeMethod(self, "_on_update_check_done", QtCoreQt.ConnectionType.QueuedConnection)
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -1801,6 +1781,12 @@ class SettingsWindow(QDialog):
         idx_e = self.cmb_engine.findData(stt_mode)
         if idx_e != -1:
             self.cmb_engine.setCurrentIndex(idx_e)
+
+        whisper_size = s.get("whisper_model_size", "small")
+        idx_wm = self.cmb_whisper_model.findData(whisper_size)
+        if idx_wm != -1:
+            self.cmb_whisper_model.setCurrentIndex(idx_wm)
+
         self._on_engine_changed()
 
         self.inp_proxy.setText(s.get("proxy_url", ""))
@@ -1809,15 +1795,19 @@ class SettingsWindow(QDialog):
         mode = s.get("activation_mode", "hold")
         self._set_activation_mode(mode)
 
-        current_theme = s.get("theme", "claude")
+        current_theme = s.get("theme", "dark")
+        if current_theme in ("claude", "emerald"):
+            current_theme = "dark"
+        elif current_theme in ("cyan", "purple"):
+            current_theme = "light"
+        elif current_theme in ("amber", "crimson"):
+            current_theme = "minimal"
         for c in self.theme_cards:
             c.set_active(c.theme_id == current_theme)
 
         self.cb_sound.setChecked(s.get("sound_enabled", True))
         vol = int(float(s.get("sound_volume", 0.5)) * 100)
         self.slider_vol.setValue(vol)
-        self.lbl_vol_val.setText(f"{vol}%")
-        self.slider_vol.setEnabled(self.cb_sound.isChecked())
 
         self.cb_autostart.setChecked(s.get("autostart", False))
         self.cb_stream.setChecked(s.get("stream_preview", True))
@@ -1826,7 +1816,7 @@ class SettingsWindow(QDialog):
         self.cb_voice_punct.setChecked(s.get("voice_punctuation", True))
         self.cb_trailing_space.setChecked(s.get("trailing_space", False))
         self.cb_block_hotkey.setChecked(s.get("block_hotkey", True))
-        self.cb_snow.setChecked(s.get("snow_enabled", True))
+        self.cb_snow.setChecked(s.get("snow_enabled", False))
         self._update_snow_btn_style()
 
         lang = s.get("language", "ru")
@@ -1840,8 +1830,9 @@ class SettingsWindow(QDialog):
             if c_idx != -1:
                 self.cmb_mic.setCurrentIndex(c_idx)
 
-    def _save_settings(self):
+    def _save_settings(self, checked=False):
         self.settings["stt_mode"] = self.cmb_engine.currentData() or "auto"
+        self.settings["whisper_model_size"] = self.cmb_whisper_model.currentData() or "small"
         self.settings["groq_api_key"] = self.inp_api.text().strip()
         self.settings["proxy_url"] = self.inp_proxy.text().strip()
         self.settings["api_base_url"] = self.inp_base_url.text().strip()
@@ -1862,17 +1853,18 @@ class SettingsWindow(QDialog):
         save_settings(self.settings)
         self.settings_saved.emit(self.settings)
 
-        self.btn_save.setText("✓ Сохранено")
+        self.btn_save.setText("✓  Сохранено")
         self.btn_save.setStyleSheet("""
             QPushButton {
-                background-color: #064E3B;
-                color: #34D399;
-                border: 1px solid #059669;
-                border-radius: 16px;
+                background-color: #FFFFFF;
+                color: #059669;
+                border: none;
+                border-radius: 17px;
+                font-weight: 600;
             }
         """)
-        self.lbl_status.setText("Настройки успешно сохранены")
-        self.lbl_status.setStyleSheet("color: #34D399;")
+        self.lbl_status.setText("✓  Настройки сохранены")
+        self.lbl_status.setStyleSheet("color: #10B981;")
 
         QTimer.singleShot(2000, self._reset_save_button)
 
@@ -1880,18 +1872,10 @@ class SettingsWindow(QDialog):
         if hasattr(self, "btn_save") and hasattr(self, "_btn_save_default_style"):
             self.btn_save.setText("Сохранить")
             self.btn_save.setStyleSheet(self._btn_save_default_style)
+        if hasattr(self, "lbl_status"):
+            self.lbl_status.setText("✓  Установлена последняя версия")
+            self.lbl_status.setStyleSheet("color: #10B981;")
 
     def _save_and_close(self):
         self._save_settings()
         self.close()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and event.position().y() < 50:
-            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-
-    def mouseMoveEvent(self, event):
-        if self._drag_pos and event.buttons() == Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_pos)
-
-    def mouseReleaseEvent(self, event):
-        self._drag_pos = None

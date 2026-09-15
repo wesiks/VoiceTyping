@@ -8,7 +8,7 @@ _MONO_FAMILY = "Consolas"
 _INITIALIZED = False
 _APP_INSTANCE = None
 
-def _resolve_font(filename: str) -> Path | None:
+def _resolve_font(filename: str) -> "Path | None":
     candidates = [
         Path(__file__).resolve().parent / "fonts" / filename,
         Path(__file__).resolve().parent.parent / "fonts" / filename,

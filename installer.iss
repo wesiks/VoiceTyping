@@ -2,7 +2,7 @@
 ; Скачать бесплатный компилятор Inno Setup: https://jrsoftware.org/isdl.php
 
 #define MyAppName "VoiceTyping"
-#define MyAppVersion "2.5.0"
+#define MyAppVersion "2.6.0"
 
 #define MyAppPublisher "VoiceTyping"
 #define MyAppURL "https://github.com/wesiks/VoiceTyping"

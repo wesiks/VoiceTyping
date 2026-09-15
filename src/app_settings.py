@@ -23,7 +23,7 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 DEFAULT_SETTINGS = {
     "groq_api_key": "",
     "hotkey": "f8",
-    "theme": "claude",
+    "theme": "dark",
     "sound_enabled": True,
     "sound_volume": 0.5,
     "eq_sensitivity": 1.2,
@@ -32,9 +32,10 @@ DEFAULT_SETTINGS = {
     "stream_preview": True,
     "check_updates": True,
     "stt_mode": "auto",
+    "whisper_model_size": "small",
     "proxy_url": "",
     "api_base_url": "",
-    "snow_enabled": True
+    "snow_enabled": False
 }
 
 def load_settings() -> dict:

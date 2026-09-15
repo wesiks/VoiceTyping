@@ -22,3 +22,5 @@ models/
 .vscode/
 *.egg-info/
 .pytest_cache/
+photo_*.jpg
+
