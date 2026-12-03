@@ -2,10 +2,9 @@ from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QBrush, QPen
 from PyQt6.QtCore import Qt
 
 def create_app_icon(accent_color: str = "#E06A38") -> QIcon:
-    """Generates a crisp, vector-rendered microphone tray icon."""
     pix = QPixmap(64, 64)
     pix.fill(Qt.GlobalColor.transparent)
-    
+
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -23,6 +22,6 @@ def create_app_icon(accent_color: str = "#E06A38") -> QIcon:
 
     painter.drawLine(32, 44, 32, 51)
     painter.drawLine(23, 51, 41, 51)
-    
+
     painter.end()
     return QIcon(pix)

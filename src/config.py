@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -10,9 +11,7 @@ elif (BASE_DIR / ".env").exists():
 else:
     load_dotenv()
 
-
-APP_VERSION = "2.6.0"
-
+APP_VERSION = "3.0.0"
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 GROQ_MODEL = os.getenv("GROQ_MODEL", "whisper-large-v3-turbo").strip()

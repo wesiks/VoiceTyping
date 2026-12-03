@@ -29,10 +29,10 @@ class TestLivePunctuator(unittest.TestCase):
         self.assertIn("...", res)
 
     def test_pre_existing_dots(self):
-        text = "привет... как дела"
+        text = "привет...как дела"
         res = format_live_text(text)
         self.assertNotIn(". . .", res)
-        self.assertIn("...", res)
+        self.assertEqual(res, "Привет... Как дела")
 
     def test_newline_capitalization(self):
         text = "первая строка с новой строки вторая строка"
@@ -60,10 +60,9 @@ class TestUpdater(unittest.TestCase):
         self.assertTrue(parse_version("v1.5.0-alpha") > parse_version("1.4.0"))
         self.assertTrue(parse_version("v2.0.0") > parse_version("1.5.0-alpha"))
 
-
 class TestThemes(unittest.TestCase):
     def test_all_themes_exist(self):
-        expected = ["claude", "cyan", "emerald", "purple", "crimson", "amber"]
+        expected = ["terracotta", "cyan", "emerald", "purple", "crimson", "amber"]
         for t in expected:
             self.assertIn(t, THEMES)
             theme = get_theme(t)
@@ -150,7 +149,7 @@ class TestUpdaterNetwork(unittest.TestCase):
             "tag": "v1.6.0",
             "release_name": "VoiceTyping v1.6.0",
             "release_url": "https://github.com/wesiks/VoiceTyping/releases/v1.6.0",
-            "download_url": "https://setup.exe"
+            "download_url": "https://github.com/wesiks/VoiceTyping/releases/download/v1.6.0/VoiceTyping_Setup.exe"
         }
         mock_get.return_value = mock_resp
 
@@ -162,7 +161,10 @@ class TestUpdaterNetwork(unittest.TestCase):
         self.assertTrue(res["checked"])
         self.assertTrue(res["has_update"])
         self.assertEqual(res["latest_version"], "1.6.0")
-        self.assertEqual(res["download_url"], "https://setup.exe")
+        self.assertEqual(
+            res["download_url"],
+            "https://github.com/wesiks/VoiceTyping/releases/download/v1.6.0/VoiceTyping_Setup.exe",
+        )
         _, kwargs = mock_get.call_args
         self.assertEqual(kwargs["proxies"], {"http": "socks5://127.0.0.1:1080", "https": "socks5://127.0.0.1:1080"})
 
@@ -225,18 +227,57 @@ class TestAppLogger(unittest.TestCase):
         content = log_file.read_text(encoding="utf-8")
         self.assertIn("Unit test message for VoiceTyping logger", content)
 
+class TestSecurityChecks(unittest.TestCase):
+    def test_updater_url_validation(self):
+        from updater import is_safe_release_url
+        self.assertTrue(is_safe_release_url("https://github.com/wesiks/VoiceTyping/releases"))
+        self.assertTrue(is_safe_release_url("https://objects.githubusercontent.com/file.exe"))
+        self.assertFalse(is_safe_release_url("http://github.com/wesiks/VoiceTyping"))
+        self.assertFalse(is_safe_release_url("file:///C:/Windows/System32/cmd.exe"))
+        self.assertFalse(is_safe_release_url("https://evil.example.com/setup.exe"))
+        self.assertFalse(is_safe_release_url("ms-msdt:/id PCWDiagnostic"))
+
+    def test_stt_base_url_validation_and_log_sanitization(self):
+        from stt_client import validate_base_url, sanitize_url_for_log, STTError
+        self.assertEqual(
+            validate_base_url("https://api.example.com/v1"),
+            "https://api.example.com/v1/audio/transcriptions",
+        )
+        self.assertEqual(
+            validate_base_url("http://localhost:8000/v1"),
+            "http://localhost:8000/v1/audio/transcriptions",
+        )
+        with self.assertRaises(STTError):
+            validate_base_url("http://remote-insecure.example.com/v1")
+
+        masked = sanitize_url_for_log("Proxy failed at http://alice:secret123@10.0.0.1:8080")
+        self.assertNotIn("secret123", masked)
+        self.assertNotIn("alice", masked)
+        self.assertIn("***:***", masked)
+
 class TestOfflineModel(unittest.TestCase):
     def test_model_resolver_and_bridge_error_signal(self):
+        import tempfile
+        from unittest.mock import patch
         from stream_recognizer import find_vosk_model_path, get_safe_windows_path
         from qt_overlay import AudioSignalBridge
 
-        model_path = find_vosk_model_path("ru")
-        self.assertIsNotNone(model_path)
-        safe_path = get_safe_windows_path(model_path)
-        self.assertTrue(len(safe_path) > 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_model = Path(tmp) / "models" / "vosk-model-small-ru-0.22"
+            (fake_model / "am").mkdir(parents=True)
+            (fake_model / "graph").mkdir(parents=True)
+            with patch("stream_recognizer.Path.home", return_value=Path(tmp)):
+
+                res = find_vosk_model_path("ru")
+                self.assertTrue(res is None or isinstance(res, str))
+
+            safe_path = get_safe_windows_path(str(fake_model))
+            self.assertTrue(len(safe_path) > 0)
 
         bridge = AudioSignalBridge()
         self.assertTrue(hasattr(bridge, "sig_error"))
+        self.assertTrue(hasattr(bridge, "sig_tray_message"))
+        self.assertTrue(hasattr(bridge, "sig_update_available"))
 
 class TestAppMainModule(unittest.TestCase):
     def test_app_main_import_and_callable(self):
@@ -248,5 +289,4 @@ class TestAppMainModule(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
 

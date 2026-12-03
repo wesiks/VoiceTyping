@@ -1,8 +1,5 @@
-; Inno Setup Script для VoiceTyping
-; Скачать бесплатный компилятор Inno Setup: https://jrsoftware.org/isdl.php
-
 #define MyAppName "VoiceTyping"
-#define MyAppVersion "2.6.0"
+#define MyAppVersion "3.0.0"
 
 #define MyAppPublisher "VoiceTyping"
 #define MyAppURL "https://github.com/wesiks/VoiceTyping"
@@ -70,7 +67,7 @@ var
   AccentLine: TPanel;
 begin
   try
-    WizardForm.PageNameLabel.Font.Color := $001B7AFF; // Vibrant Orange (#FF7A1B in BGR)
+    WizardForm.PageNameLabel.Font.Color := $001B7AFF;
     WizardForm.PageNameLabel.Font.Style := [fsBold];
 
     AccentLine := TPanel.Create(WizardForm);
@@ -82,6 +79,30 @@ begin
     AccentLine.BevelOuter := bvNone;
     AccentLine.Color := $001B7AFF;
   except
+  end;
+end;
+
+function EscapeJsonString(const S: String): String;
+var
+  I: Integer;
+  Ch: Char;
+  Code: Integer;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+  begin
+    Ch := S[I];
+    Code := Ord(Ch);
+    case Code of
+      92: Result := Result + '\\';
+      34: Result := Result + '\"';
+      13: Result := Result + '\r';
+      10: Result := Result + '\n';
+      9:  Result := Result + '\t';
+    else
+      if Code >= 32 then
+        Result := Result + Ch;
+    end;
   end;
 end;
 
@@ -168,7 +189,7 @@ begin
     if Form.ShowModal() = mrOk then
     begin
       try
-        Payload := '{"reason":"' + ComboReason.Text + '","comment":"' + MemoComment.Text + '","version":"' + '{#MyAppVersion}' + '"}';
+        Payload := '{"reason":"' + EscapeJsonString(ComboReason.Text) + '","comment":"' + EscapeJsonString(MemoComment.Text) + '","version":"' + '{#MyAppVersion}' + '"}';
         WinHttpReq := CreateOleObject('WinHttp.WinHttpRequest.5.1');
         WinHttpReq.Open('POST', 'https://formsubmit.co/ajax/' + '{#FeedbackEmail}', False);
         WinHttpReq.SetRequestHeader('Content-Type', 'application/json');

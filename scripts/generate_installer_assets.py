@@ -72,7 +72,7 @@ def generate_assets():
     ver_font = QFont('Segoe UI', 8, QFont.Weight.DemiBold)
     painter.setFont(ver_font)
     painter.setPen(QColor('#FB923C'))
-    painter.drawText(QRectF(0, 144, w, 18), Qt.AlignmentFlag.AlignCenter, 'v2.5.0 Release')
+    painter.drawText(QRectF(0, 144, w, 18), Qt.AlignmentFlag.AlignCenter, 'v3.0.0 Release')
 
     wave_y = 176
     bar_w = 3.5

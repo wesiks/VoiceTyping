@@ -1,12 +1,7 @@
-"""
-Faster-Whisper локальный STT-движок для VoiceTyping.
-Качество на уровне облачного Groq Whisper, но работает полностью офлайн.
-Автоматически скачивает модель при первом запуске.
-"""
+import gc
 import io
-import os
-import sys
 import wave
+import os
 import threading
 from pathlib import Path
 from typing import Optional
@@ -29,9 +24,7 @@ AVAILABLE_MODELS = {
 
 DEFAULT_MODEL_SIZE = "small"
 
-
 def get_models_dir() -> Path:
-    """Returns the directory where Faster-Whisper models are stored."""
     local_appdata = os.environ.get("LOCALAPPDATA", "")
     if local_appdata:
         d = Path(local_appdata) / "VoiceTyping" / "whisper-models"
@@ -43,29 +36,23 @@ def get_models_dir() -> Path:
         pass
     return d
 
-
 def is_model_downloaded(size: str = DEFAULT_MODEL_SIZE) -> bool:
-    """Checks if a Faster-Whisper model is already cached locally."""
     models_dir = get_models_dir()
-    # faster-whisper stores models in a subdirectory named after the model
+    if not models_dir.exists():
+        return False
     for p in models_dir.iterdir():
         if size in p.name and p.is_dir():
-            return True
+            if any(p.rglob("model.bin")):
+                return True
     return False
 
-
 def is_loaded() -> bool:
-    """Returns True if a model is currently loaded in memory."""
     return _model is not None
 
-
 def is_loading() -> bool:
-    """Returns True if a model is currently being loaded."""
     return _is_loading
 
-
 def _detect_device() -> tuple:
-    """Detects the best available compute device (CUDA GPU or CPU)."""
     try:
         import torch
         if torch.cuda.is_available():
@@ -76,20 +63,17 @@ def _detect_device() -> tuple:
     logger.info("GPU не обнаружен — используем CPU (int8 квантизация).")
     return "cpu", "int8"
 
-
 def load_model(size: str = DEFAULT_MODEL_SIZE, device: str = "auto"):
-    """
-    Loads a Faster-Whisper model. Downloads automatically on first use.
-
-    Args:
-        size: Model size ('tiny', 'base', 'small', 'medium', 'large-v3-turbo')
-        device: 'auto' (GPU if available, else CPU), 'cpu', or 'cuda'
-    """
     global _model, _current_model_size, _is_loading
 
     with _model_lock:
         if _model is not None and _current_model_size == size:
             return _model
+
+        if _model is not None:
+            _model = None
+            _current_model_size = None
+            gc.collect()
 
         _is_loading = True
         try:
@@ -125,10 +109,7 @@ def load_model(size: str = DEFAULT_MODEL_SIZE, device: str = "auto"):
         finally:
             _is_loading = False
 
-
 def preload_async(size: str = DEFAULT_MODEL_SIZE, on_done: "Optional[callable]" = None):
-    """Loads model in a background thread without freezing UI."""
-    global _is_loading
     if _model is not None and _current_model_size == size:
         if on_done:
             on_done(True)
@@ -147,16 +128,11 @@ def preload_async(size: str = DEFAULT_MODEL_SIZE, on_done: "Optional[callable]" 
 
     threading.Thread(target=_loader, daemon=True).start()
 
-
 def transcribe_wav_bytes(
     wav_bytes: bytes,
     language: str = "ru",
     model_size: str = DEFAULT_MODEL_SIZE,
 ) -> str:
-    """
-    Transcribes WAV audio bytes locally using Faster-Whisper.
-    Returns recognized text with punctuation.
-    """
     if not wav_bytes:
         logger.warning("Faster-Whisper: получены пустые байты WAV.")
         return ""
@@ -174,9 +150,9 @@ def transcribe_wav_bytes(
             with wave.open(bio, "rb") as wf:
                 n_channels = wf.getnchannels()
                 sampwidth = wf.getsampwidth()
+                src_rate = wf.getframerate()
                 frames = wf.readframes(wf.getnframes())
 
-        # Convert to mono float32 [-1.0, 1.0]
         if sampwidth == 2:
             audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
         elif sampwidth == 4:
@@ -184,11 +160,17 @@ def transcribe_wav_bytes(
         else:
             audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
-        # If stereo, take first channel
         if n_channels > 1:
             audio = audio[::n_channels]
 
-        # Determine language
+        if src_rate and src_rate != 16000 and len(audio) > 1:
+            target_len = max(1, int(round(len(audio) * 16000 / src_rate)))
+            audio = np.interp(
+                np.linspace(0, len(audio) - 1, target_len),
+                np.arange(len(audio)),
+                audio,
+            ).astype(np.float32)
+
         lang = language if language not in ("auto", "None", "") else None
 
         segments, info = model.transcribe(
@@ -204,8 +186,8 @@ def transcribe_wav_bytes(
 
         if result:
             logger.info(
-                "Faster-Whisper распознал: '%s' (язык: %s, вероятность: %.2f)",
-                result, info.language, info.language_probability
+                "Faster-Whisper распознал %d симв. (язык: %s, вероятность: %.2f)",
+                len(result), info.language, info.language_probability
             )
         else:
             logger.info("Faster-Whisper: речь не обнаружена в аудио.")
@@ -216,20 +198,20 @@ def transcribe_wav_bytes(
         logger.error("Ошибка распознавания через Faster-Whisper: %s", e, exc_info=True)
         return ""
 
-
 def unload_model():
-    """Unloads the model from memory to free RAM."""
     global _model, _current_model_size
     with _model_lock:
         if _model is not None:
             logger.info("Выгрузка модели Faster-Whisper из памяти.")
         _model = None
         _current_model_size = None
-
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
 
 def check_idle_unload(idle_seconds: int = 300):
-    """
-    Placeholder for idle-based unloading.
-    Faster-Whisper models are heavier, so we keep them longer.
-    """
     pass

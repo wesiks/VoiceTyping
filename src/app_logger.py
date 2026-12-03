@@ -11,7 +11,6 @@ _IS_INITIALIZED = False
 _LOG_FILE_PATH: "Path | None" = None
 
 def get_logs_dir() -> Path:
-    """Returns the persistent logs directory inside %APPDATA%/VoiceTyping/logs/."""
     app_data = os.environ.get("APPDATA")
     if app_data:
         d = Path(app_data) / "VoiceTyping" / "logs"
@@ -30,7 +29,6 @@ def get_log_file_path() -> Path:
     return _LOG_FILE_PATH
 
 def open_logs_folder():
-    """Opens the directory containing log files in Windows Explorer."""
     log_dir = get_logs_dir()
     log_file = get_log_file_path()
     try:
@@ -45,7 +43,6 @@ def open_logs_folder():
         logging.getLogger("VoiceTyping").error(f"Failed to open logs folder: {e}")
 
 def open_log_file():
-    """Opens the current log file in the default text editor (Notepad on Windows)."""
     log_file = get_log_file_path()
     try:
         if sys.platform == "win32":
@@ -56,7 +53,6 @@ def open_log_file():
         logging.getLogger("VoiceTyping").error(f"Failed to open log file: {e}")
 
 def show_crash_dialog(error_msg: str, tb_str: str):
-    """Shows a native Windows error dialog with an option to open the log file."""
     log_file = get_log_file_path()
     title = "VoiceTyping — Критическая ошибка запуска"
     text = (
@@ -80,7 +76,6 @@ def show_crash_dialog(error_msg: str, tb_str: str):
     print(f"\n[CRASH] {text}\n{tb_str}", file=sys.stderr)
 
 def _uncaught_exception_handler(exc_type, exc_value, exc_traceback):
-    """Global hook for sys.excepthook."""
     if issubclass(exc_type, KeyboardInterrupt):
         sys.__excepthook__(exc_type, exc_value, exc_traceback)
         return
@@ -95,14 +90,12 @@ def _uncaught_exception_handler(exc_type, exc_value, exc_traceback):
     show_crash_dialog(err_msg, tb_str)
 
 def _threading_exception_handler(args):
-    """Global hook for threading.excepthook in Python 3.8+."""
     logger = logging.getLogger("VoiceTyping")
     tb_lines = traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)
     tb_str = "".join(tb_lines)
     logger.error("Ошибка в потоке [%s]:\n%s", args.thread.name if args.thread else "Unknown", tb_str)
 
-def setup_logging(app_version: str = "2.6.0") -> logging.Logger:
-    """Initializes rotating file and console logging and installs exception hooks."""
+def setup_logging(app_version: str = "3.0.0") -> logging.Logger:
     global _IS_INITIALIZED
     logger = logging.getLogger("VoiceTyping")
     if _IS_INITIALIZED:

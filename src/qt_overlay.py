@@ -1,14 +1,13 @@
 import math
 import sys
 from PyQt6.QtWidgets import QWidget, QApplication
-from PyQt6.QtCore import Qt, QObject, pyqtSignal, QTimer, QPropertyAnimation, QEasingCurve, QPoint, QRectF
+from PyQt6.QtCore import Qt, QObject, pyqtSignal, QTimer, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve, QPoint, QRectF
 from PyQt6.QtGui import QPainter, QColor, QBrush, QPen, QFont, QFontMetrics, QLinearGradient, QPainterPath, QCursor
 
 from themes import get_theme
 from font_loader import get_body_font, get_mono_font
 
 class AudioSignalBridge(QObject):
-    """Thread-safe signal bridge between audio threads and Qt UI."""
     sig_recording_started = pyqtSignal()
     sig_live_text = pyqtSignal(str)
     sig_audio_level = pyqtSignal(float)
@@ -18,11 +17,13 @@ class AudioSignalBridge(QObject):
     sig_hide = pyqtSignal()
     sig_theme_changed = pyqtSignal(str)
     sig_open_settings = pyqtSignal()
+    sig_tray_message = pyqtSignal(str, str, int, int)
+    sig_update_available = pyqtSignal(str, str)
 
 class ModernHUD(QWidget):
-    def __init__(self, theme_id: str = "claude", hotkey: str = "F8"):
+    def __init__(self, theme_id: str = "terracotta", hotkey: str = "F8"):
         super().__init__()
-        
+
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint |
             Qt.WindowType.WindowStaysOnTopHint |
@@ -36,10 +37,10 @@ class ModernHUD(QWidget):
         self.card_w = 400.0
         self.card_h = 44.0
         self.radius = 22.0
-        
+
         self.win_w = int(self.card_w + (self.pad_x * 2))
         self.win_h = int(self.card_h + (self.pad_y * 2))
-        
+
         self.theme = get_theme(theme_id)
         self.hotkey_str = hotkey.upper().strip()
 
@@ -61,12 +62,19 @@ class ModernHUD(QWidget):
         self.hide_timer.timeout.connect(self.hide_hud)
 
         self.pos_anim = QPropertyAnimation(self, b"pos")
-        self.pos_anim.setDuration(190)
+        self.pos_anim.setDuration(200)
         self.pos_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.pos_anim.finished.connect(self._on_anim_finished)
+
+        self.opacity_anim = QPropertyAnimation(self, b"windowOpacity")
+        self.opacity_anim.setDuration(200)
+        self.opacity_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        self.anim_group = QParallelAnimationGroup(self)
+        self.anim_group.addAnimation(self.pos_anim)
+        self.anim_group.addAnimation(self.opacity_anim)
+        self.anim_group.finished.connect(self._on_anim_finished)
 
     def _update_screen_geometry(self):
-        """Calculates geometry based on current cursor screen and available taskbar space."""
         cursor_pos = QCursor.pos()
         screen = QApplication.screenAt(cursor_pos) or QApplication.primaryScreen()
         if screen:
@@ -83,18 +91,15 @@ class ModernHUD(QWidget):
 
     def set_theme(self, theme_id: str):
 
-        """Switches visual theme in real-time."""
         self.theme = get_theme(theme_id)
         self.update()
 
     def set_hotkey(self, hotkey: str):
-        """Updates active hotkey badge text."""
         if hotkey:
             self.hotkey_str = hotkey.upper().strip()
             self.update()
 
     def _physics_step(self):
-        """Dynamic 60 FPS wave physics and smooth level interpolation."""
         self.phase += 0.07
         if self.phase > 628.0:
             self.phase -= 628.0
@@ -119,18 +124,22 @@ class ModernHUD(QWidget):
         self.display_text = hint or "Слушаю..."
         self.target_level = 0.0
         self.current_level = 0.0
-        
+
         self._update_screen_geometry()
         if not self.isVisible():
             self.move(self.pos_x, self.hidden_y)
+            self.setWindowOpacity(0.0)
         self.show()
         self.physics_timer.start()
-        
-        self.pos_anim.stop()
+
+        self.anim_group.stop()
         self.pos_anim.setStartValue(self.pos())
         self.pos_anim.setEndValue(QPoint(self.pos_x, self.target_y))
         self.pos_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.pos_anim.start()
+        self.opacity_anim.setStartValue(self.windowOpacity())
+        self.opacity_anim.setEndValue(1.0)
+        self.opacity_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.anim_group.start()
         self.update()
 
     def update_live_text(self, formatted_text: str):
@@ -160,7 +169,6 @@ class ModernHUD(QWidget):
         self.hide_timer.start(4500)
 
     def show_greeting(self, hotkey: str = None):
-        """Shows instant visual feedback on startup matching mockup 1."""
         self.hide_timer.stop()
         if hotkey:
             if "•" in hotkey or "готов" in hotkey.lower():
@@ -174,27 +182,33 @@ class ModernHUD(QWidget):
         self._update_screen_geometry()
         if not self.isVisible():
             self.move(self.pos_x, self.hidden_y)
+            self.setWindowOpacity(0.0)
         self.show()
         self.physics_timer.start()
-        
-        self.pos_anim.stop()
+
+        self.anim_group.stop()
         self.pos_anim.setStartValue(self.pos())
         self.pos_anim.setEndValue(QPoint(self.pos_x, self.target_y))
         self.pos_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.pos_anim.start()
+        self.opacity_anim.setStartValue(self.windowOpacity())
+        self.opacity_anim.setEndValue(1.0)
+        self.opacity_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.anim_group.start()
         self.update()
         self.hide_timer.start(2600)
-
 
     def hide_hud(self):
         self.hide_timer.stop()
         self.state = "idle"
         self.physics_timer.stop()
-        self.pos_anim.stop()
+        self.anim_group.stop()
         self.pos_anim.setStartValue(self.pos())
         self.pos_anim.setEndValue(QPoint(self.pos_x, self.hidden_y))
         self.pos_anim.setEasingCurve(QEasingCurve.Type.InCubic)
-        self.pos_anim.start()
+        self.opacity_anim.setStartValue(self.windowOpacity())
+        self.opacity_anim.setEndValue(0.0)
+        self.opacity_anim.setEasingCurve(QEasingCurve.Type.InCubic)
+        self.anim_group.start()
 
     def _on_anim_finished(self):
         if self.state == "idle":
@@ -204,7 +218,7 @@ class ModernHUD(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        
+
         card_rect = QRectF(self.pad_x, self.pad_y, self.card_w, self.card_h)
 
         painter.setPen(Qt.PenStyle.NoPen)

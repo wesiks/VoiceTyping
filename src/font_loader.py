@@ -24,7 +24,6 @@ def _resolve_font(filename: str) -> "Path | None":
     return None
 
 def init_custom_fonts():
-    """Loads and registers Inter for UI, unifying titles and body for smooth, pleasant typography."""
     global _TITLE_FAMILY, _BODY_FAMILY, _MONO_FAMILY, _INITIALIZED, _APP_INSTANCE
     if _INITIALIZED:
         return
@@ -63,21 +62,18 @@ def _apply_quality_hints(font: QFont) -> QFont:
     return font
 
 def get_title_font(size: int = 13, bold: bool = True) -> QFont:
-    """Modern, clean title font matching sidebar style."""
     init_custom_fonts()
     font = QFont(_TITLE_FAMILY, int(round(size)))
     font.setWeight(QFont.Weight.Bold if bold else QFont.Weight.DemiBold)
     return _apply_quality_hints(font)
 
 def get_subtitle_font(size: int = 11, demi_bold: bool = True) -> QFont:
-    """Semi-bold modern subtitle font matching sidebar style."""
     init_custom_fonts()
     font = QFont(_TITLE_FAMILY, int(round(size)))
     font.setWeight(QFont.Weight.DemiBold if demi_bold else QFont.Weight.Medium)
     return _apply_quality_hints(font)
 
 def get_body_font(size: int = 10, bold: bool = False, demi_bold: bool = False) -> QFont:
-    """Clean, high-legibility interface font (Inter) for labels, explanations, and controls."""
     init_custom_fonts()
     font = QFont(_BODY_FAMILY, int(round(size)))
     if bold:
@@ -89,7 +85,6 @@ def get_body_font(size: int = 10, bold: bool = False, demi_bold: bool = False) -
     return _apply_quality_hints(font)
 
 def get_mono_font(size: int = 10, bold: bool = False) -> QFont:
-    """Clean monospaced font for hotkeys, code, and key display."""
     init_custom_fonts()
     font = QFont(_MONO_FAMILY, int(round(size)))
     if bold:
@@ -97,11 +92,9 @@ def get_mono_font(size: int = 10, bold: bool = False) -> QFont:
     return _apply_quality_hints(font)
 
 def get_app_font(size: int = 11, bold: bool = False, demi_bold: bool = False) -> QFont:
-    """Backwards-compatible alias for body/UI font."""
     return get_body_font(size=size, bold=bold, demi_bold=demi_bold)
 
 def get_font_families() -> dict:
-    """Returns the names of all resolved font families for use in CSS/QSS."""
     init_custom_fonts()
     return {
         "title": _TITLE_FAMILY,

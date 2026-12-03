@@ -28,10 +28,6 @@ logger = get_logger("VoiceTyping.STT")
 vosk.SetLogLevel(-1)
 
 def get_safe_windows_path(path_str: str) -> str:
-    """
-    On Windows, converts a path containing unicode/Cyrillic characters
-    to an 8.3 ASCII short path so C/C++ libraries (like Vosk/Kaldi) can open files safely.
-    """
     if sys.platform != "win32" or not path_str:
         return path_str
     try:
@@ -44,10 +40,6 @@ def get_safe_windows_path(path_str: str) -> str:
     return path_str
 
 def find_vosk_model_path(lang: str = "ru") -> Optional[str]:
-    """
-    Locates an offline Vosk speech model across bundled, installed, project, and cache directories.
-    Returns the string path to the model directory if found, else None.
-    """
     clean_lang = (lang or "ru").lower()
     if clean_lang in ("auto", "none", ""):
         clean_lang = "ru"
@@ -97,7 +89,8 @@ class StreamRecognizer:
         self._is_loading = False
         self._load_lock = threading.Lock()
         self._lock = threading.Lock()
-        
+        self._rec_lock = threading.Lock()
+
         self.audio_queue = queue.Queue()
         self.callback: Optional[Callable[[str], None]] = None
         self._running = False
@@ -123,7 +116,6 @@ class StreamRecognizer:
         return vosk.Model(lang=vosk_l)
 
     def preload_async(self):
-        """Asynchronously loads Vosk model in background without freezing UI."""
         if self.model is not None or self._is_loading:
             return
 
@@ -148,24 +140,23 @@ class StreamRecognizer:
         t.start()
 
     def ensure_model_loaded(self) -> bool:
-        """Synchronously ensures the model is loaded."""
         if self.model is not None:
             return True
         with self._load_lock:
             if self.model is not None:
                 return True
             try:
-                self.model = self._create_model_instance()
-                self.last_used_time = time.time()
+                loaded_model = self._create_model_instance()
+                with self._lock:
+                    self.model = loaded_model
+                    self.last_used_time = time.time()
                 logger.info("Модель Vosk успешно синхронно загружена.")
                 return True
             except Exception as e:
                 logger.error("Ошибка загрузки модели Vosk: %s", e)
                 return False
 
-
     def unload(self):
-        """Unloads Vosk model from memory and trims working set."""
         with self._lock:
             if self._running:
                 return
@@ -173,15 +164,15 @@ class StreamRecognizer:
             self.model = None
         trim_process_memory()
 
-    def check_idle_unload(self, idle_seconds: int = 180):
-        """Unloads model if not used for the given duration."""
-        if self._running or self._is_loading or self.model is None:
-            return
-        if time.time() - self.last_used_time > idle_seconds:
-            self.unload()
+    def check_idle_unload(self, idle_seconds: int = 300):
+        with self._lock:
+            if self._running or self._is_loading or self.model is None:
+                return
+            if time.time() - self.last_used_time <= idle_seconds:
+                return
+        self.unload()
 
     def start(self, on_partial_text_callback: Callable[[str], None]):
-        """Prepares the recognizer for a new speech segment."""
         self.last_used_time = time.time()
         with self._lock:
             self.callback = on_partial_text_callback
@@ -210,43 +201,49 @@ class StreamRecognizer:
             self._worker_thread.start()
 
     def feed_audio(self, audio_bytes: bytes):
-        """Pushes raw PCM audio bytes to the stream recognizer."""
-        if self._running and self.recognizer is not None:
-            self.audio_queue.put(audio_bytes)
+        with self._lock:
+            if self._running and self.recognizer is not None:
+                self.audio_queue.put(audio_bytes)
 
     def stop(self) -> str:
-        """Stops streaming and returns accumulated text."""
         self.last_used_time = time.time()
         with self._lock:
             was_running = self._running
             self._running = False
+            worker = self._worker_thread
             self.audio_queue.put(None)
 
-        if self._worker_thread and self._worker_thread.is_alive():
-            self._worker_thread.join(timeout=0.8)
+        if worker and worker.is_alive():
+            worker.join(timeout=1.5)
 
         result_text = ""
-        if was_running and self.recognizer is not None:
-            try:
-                final_res = json.loads(self.recognizer.FinalResult())
-                final_chunk = final_res.get("text", "").strip()
-                if final_chunk:
-                    self._accumulated_words.append(final_chunk)
-            except Exception:
-                pass
-            result_text = " ".join(self._accumulated_words).strip()
+        with self._rec_lock:
+            if was_running and self.recognizer is not None:
+                try:
+                    final_res = json.loads(self.recognizer.FinalResult())
+                    final_chunk = final_res.get("text", "").strip()
+                    if final_chunk:
+                        self._accumulated_words.append(final_chunk)
+                except Exception:
+                    pass
+                result_text = " ".join(self._accumulated_words).strip()
+            self.recognizer = None
 
         trim_process_memory()
         return result_text
 
     def transcribe_wav_bytes(self, wav_bytes: bytes) -> str:
-        """Synchronously transcribes WAV bytes using local Vosk model (100% offline)."""
         if not wav_bytes:
             logger.warning("Vosk: получены пустые байты WAV для расшифровки.")
             return ""
         if not self.ensure_model_loaded():
             logger.error("Vosk: невозможно расшифровать аудио, модель не загружена.")
             return ""
+        with self._lock:
+            model = self.model
+        if model is None:
+            return ""
+
         import io
         import wave
         words = []
@@ -254,7 +251,7 @@ class StreamRecognizer:
             with io.BytesIO(wav_bytes) as bio:
                 with wave.open(bio, "rb") as wf:
                     sample_rate = wf.getframerate()
-                    rec = vosk.KaldiRecognizer(self.model, sample_rate)
+                    rec = vosk.KaldiRecognizer(model, sample_rate)
                     while True:
                         data = wf.readframes(4000)
                         if len(data) == 0:
@@ -275,13 +272,12 @@ class StreamRecognizer:
 
         recognized_phrase = " ".join(words).strip()
         if recognized_phrase:
-            logger.info("Vosk офлайн распознал (%d фрагментов): '%s'", len(words), recognized_phrase)
+            logger.info("Vosk офлайн распознал %d фрагментов (%d симв.)", len(words), len(recognized_phrase))
         else:
             logger.info("Vosk: в переданном аудио речь не обнаружена (тишина или низкая громкость).")
         return recognized_phrase
 
     def _worker(self):
-        """Worker thread to process audio chunks with zero UI lag."""
         while True:
             try:
                 data = self.audio_queue.get(timeout=0.08)
@@ -293,24 +289,34 @@ class StreamRecognizer:
             if data is None:
                 break
 
-            if self.recognizer is None:
-                break
+            with self._rec_lock:
+                rec = self.recognizer
+                if rec is None or not self._running:
+                    break
 
-            try:
-                if self.recognizer.AcceptWaveform(data):
-                    res = json.loads(self.recognizer.Result())
-                    text = res.get("text", "").strip()
-                    if text:
-                        self._accumulated_words.append(text)
-                    current_text = " ".join(self._accumulated_words).strip()
-                    if self.callback and current_text:
-                        self.callback(current_text)
-                else:
-                    partial = json.loads(self.recognizer.PartialResult()).get("partial", "").strip()
-                    if partial:
-                        prefix = " ".join(self._accumulated_words).strip()
-                        current_text = f"{prefix} {partial}".strip() if prefix else partial
-                        if self.callback:
-                            self.callback(current_text)
-            except Exception:
-                pass
+                try:
+                    if rec.AcceptWaveform(data):
+                        res = json.loads(rec.Result())
+                        text = res.get("text", "").strip()
+                        if text:
+                            self._accumulated_words.append(text)
+                        current_text = " ".join(self._accumulated_words).strip()
+                        cb = self.callback
+                    else:
+                        partial = json.loads(rec.PartialResult()).get("partial", "").strip()
+                        if partial:
+                            prefix = " ".join(self._accumulated_words).strip()
+                            current_text = f"{prefix} {partial}".strip() if prefix else partial
+                            cb = self.callback
+                        else:
+                            current_text = ""
+                            cb = None
+                except Exception:
+                    current_text = ""
+                    cb = None
+
+            if cb and current_text:
+                try:
+                    cb(current_text)
+                except Exception:
+                    pass

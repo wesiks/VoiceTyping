@@ -6,6 +6,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 def get_external_dependencies(src_dir: Path):
     deps = set()
     src_mod_names = {p.stem for p in src_dir.glob("*.py")}
@@ -91,13 +98,13 @@ if sub_src.exists():
     except Exception:
         pass
 
-for pyd in staging_dir.glob("*.pyd"):
+for pyd in list(staging_dir.glob("*.pyd")):
     parts = pyd.name.split(".")
     if len(parts) >= 3 and parts[-1] == "pyd":
         clean_name = f"{{parts[0]}}.pyd"
         clean_dest = staging_dir / clean_name
         if not clean_dest.exists():
-            shutil.copy2(pyd, clean_dest)
+            pyd.replace(clean_dest)
 
 (staging_dir / "__init__.py").write_text("", encoding="utf-8")
 """
@@ -179,6 +186,31 @@ def main():
                 print("[*] Автоматически скопирована модель Vosk из кэша пользователя в models/")
             except Exception as e:
                 print(f"[!] Не удалось скопировать модель: {e}")
+        else:
+            try:
+                import urllib.request
+                import zipfile
+                import io
+                model_url = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
+                print("[*] Загрузка оффлайн-модели Vosk (ru) для сборки...")
+                models_dir.parent.mkdir(parents=True, exist_ok=True)
+                with urllib.request.urlopen(model_url, timeout=60) as resp:
+                    zip_bytes = resp.read()
+                target_root = models_dir.parent.resolve()
+                with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+                    for member in zf.infolist():
+                        dest_path = (target_root / member.filename).resolve()
+                        if not str(dest_path).startswith(str(target_root)):
+                            continue
+                        if member.is_dir():
+                            dest_path.mkdir(parents=True, exist_ok=True)
+                        else:
+                            dest_path.parent.mkdir(parents=True, exist_ok=True)
+                            with zf.open(member) as src_f, open(dest_path, "wb") as dst_f:
+                                shutil.copyfileobj(src_f, dst_f)
+                print("[*] Модель Vosk успешно загружена в models/")
+            except Exception as e:
+                print(f"[!] Не удалось скачать модель Vosk для сборки: {e}")
 
     pyinstaller_exe = str(base_dir / ".venv" / "Scripts" / "pyinstaller.exe")
     if not Path(pyinstaller_exe).exists():
@@ -193,6 +225,7 @@ def main():
         "--name", "VoiceTyping",
         "--icon", str(icon_path),
         "--collect-all", "vosk",
+        "--collect-data", "faster_whisper",
         "--add-data", f"{venv_vosk};vosk",
         "--add-data", "app.ico;.",
         "--add-data", "version.json;.",
@@ -200,10 +233,11 @@ def main():
         "--add-data", "TERMS.md;.",
         "--add-data", f"{staging_src};src",
         "--add-data", "fonts;fonts",
-        "--add-data", "models;models",
         "--paths", str(staging_src),
         "--paths", "src",
     ]
+    if (base_dir / "models").exists():
+        cmd.extend(["--add-data", "models;models"])
 
     for dep in hidden_deps:
         cmd.extend(["--hidden-import", dep])
@@ -243,14 +277,7 @@ def main():
                 except Exception:
                     pass
 
-        dist_root_src = dist_app_dir / "src"
-        if not dist_root_src.exists() and staging_src.exists():
-            try:
-                shutil.copytree(staging_src, dist_root_src)
-            except Exception:
-                pass
-
-        for target_src in [dist_root_src, internal_dir / "src"]:
+        for target_src in [internal_dir / "src"]:
             if target_src.exists():
                 sub_s = target_src / "src"
                 if sub_s.exists():

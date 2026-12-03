@@ -1,25 +1,49 @@
 import re
-import sys
 import time
 import threading
-import requests
 import webbrowser
 from typing import Optional, Dict, Any, Tuple
+from urllib.parse import urlparse
+import requests
 
-APP_VERSION = "2.6.0"
+from config import APP_VERSION
 
 GITHUB_REPO = "wesiks/VoiceTyping"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RAW_VERSION_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json"
 CDN_VERSION_URL = f"https://cdn.jsdelivr.net/gh/{GITHUB_REPO}@main/version.json"
+DEFAULT_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
+
+ALLOWED_RELEASE_HOSTS = {
+    "github.com",
+    "www.github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+}
 
 _CACHE_LOCK = threading.Lock()
 _CACHE_DATA: Optional[Dict[str, Any]] = None
 _CACHE_TIME: float = 0.0
 CACHE_TTL_SECONDS = 60.0
 
+def is_safe_release_url(url: Optional[str]) -> bool:
+    if not url or not isinstance(url, str):
+        return False
+    try:
+        parsed = urlparse(url.strip())
+        if parsed.scheme != "https":
+            return False
+        host = (parsed.hostname or "").lower()
+        return host in ALLOWED_RELEASE_HOSTS
+    except Exception:
+        return False
+
+def _sanitize_release_url(url: Optional[str], fallback: str = "") -> str:
+    if url and is_safe_release_url(url):
+        return url.strip()
+    return fallback
+
 def parse_version(v_str: str) -> Tuple[int, ...]:
-    """Parses semantic version string like 'v1.2.0' or '1.2' into an integer tuple."""
     clean = re.sub(r"^[^\d]*", "", v_str.strip())
     numbers = []
     for part in clean.split("."):
@@ -38,11 +62,6 @@ def check_github_update(
     proxy_url: Optional[str] = None,
     force_refresh: bool = False
 ) -> Dict[str, Any]:
-    """
-    Rapidly checks if an update is available for VoiceTyping.
-    Uses cached result if checked within the last 60 seconds.
-    Tries fast CDN/raw endpoints first, then falls back to GitHub Releases API.
-    """
     global _CACHE_DATA, _CACHE_TIME
 
     with _CACHE_LOCK:
@@ -58,7 +77,7 @@ def check_github_update(
         "current_version": current_version,
         "latest_version": current_version,
         "release_name": "",
-        "release_url": f"https://github.com/{GITHUB_REPO}/releases",
+        "release_url": DEFAULT_RELEASES_URL,
         "download_url": "",
         "release_notes": "",
         "error": None,
@@ -81,14 +100,18 @@ def check_github_update(
             )
             if r.status_code == 200:
                 v_data = r.json()
-                latest_tag = v_data.get("version") or v_data.get("tag", "")
+                latest_tag = str(v_data.get("version") or v_data.get("tag", "")).strip()
                 if latest_tag:
                     result["checked"] = True
                     result["latest_version"] = latest_tag.lstrip("v")
-                    result["release_name"] = v_data.get("release_name", f"VoiceTyping {latest_tag}")
-                    result["release_url"] = v_data.get("release_url", result["release_url"])
-                    result["download_url"] = v_data.get("download_url", "")
-                    result["release_notes"] = v_data.get("release_notes", "")
+                    result["release_name"] = str(v_data.get("release_name", f"VoiceTyping {latest_tag}"))
+                    result["release_url"] = _sanitize_release_url(
+                        v_data.get("release_url"), DEFAULT_RELEASES_URL
+                    )
+                    result["download_url"] = _sanitize_release_url(
+                        v_data.get("download_url"), ""
+                    )
+                    result["release_notes"] = str(v_data.get("release_notes", ""))
 
                     if parse_version(latest_tag) > parse_version(current_version):
                         result["has_update"] = True
@@ -113,16 +136,22 @@ def check_github_update(
             tag = data.get("tag_name", "").strip()
             result["latest_version"] = tag.lstrip("v")
             result["release_name"] = data.get("name", f"VoiceTyping {tag}")
-            result["release_url"] = data.get("html_url", result["release_url"])
+            result["release_url"] = _sanitize_release_url(
+                data.get("html_url"), DEFAULT_RELEASES_URL
+            )
             result["release_notes"] = data.get("body", "")
 
             for asset in data.get("assets", []):
                 name = asset.get("name", "").lower()
                 if name.endswith(".exe") and "setup" in name:
-                    result["download_url"] = asset.get("browser_download_url", "")
+                    result["download_url"] = _sanitize_release_url(
+                        asset.get("browser_download_url"), ""
+                    )
                     break
             if not result["download_url"] and data.get("assets"):
-                result["download_url"] = data["assets"][0].get("browser_download_url", "")
+                result["download_url"] = _sanitize_release_url(
+                    data["assets"][0].get("browser_download_url"), ""
+                )
 
             current_tuple = parse_version(current_version)
             latest_tuple = parse_version(tag)
@@ -138,7 +167,7 @@ def check_github_update(
         result["error"] = "Таймаут соединения с GitHub (медленный интернет/VPN)"
     except requests.exceptions.ConnectionError:
         result["error"] = "Нет подключения к GitHub (проверьте интернет/VPN)"
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         result["error"] = "Ошибка сети при проверке обновлений"
     except Exception as e:
         result["error"] = str(e)
@@ -151,6 +180,5 @@ def check_github_update(
     return result
 
 def open_release_page(url: Optional[str] = None):
-    """Opens the release URL in the default web browser."""
-    target = url or f"https://github.com/{GITHUB_REPO}/releases/latest"
+    target = url if is_safe_release_url(url) else f"{DEFAULT_RELEASES_URL}/latest"
     webbrowser.open(target)

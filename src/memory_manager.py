@@ -3,14 +3,12 @@ import sys
 import gc
 
 def trim_process_memory():
-    """Forces garbage collection to release unreferenced Python objects."""
     try:
         gc.collect()
     except Exception:
         pass
 
 def get_process_memory_mb() -> float:
-    """Returns the current process Working Set memory in megabytes."""
     if sys.platform != "win32":
         return 0.0
     try:

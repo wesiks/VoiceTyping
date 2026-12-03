@@ -47,9 +47,9 @@ THEMES = {
         ],
         "text": (255, 247, 237)
     },
-    "claude": {
-        "id": "claude",
-        "name": "Claude",
+    "terracotta": {
+        "id": "terracotta",
+        "name": "Terracotta",
         "accent": "#E2555F",
         "border": (226, 85, 95, 190),
         "glow": (226, 85, 95, 45),
@@ -146,10 +146,4 @@ THEMES = {
 }
 
 def get_theme(theme_id: str) -> dict:
-    if theme_id in ("claude", "emerald"):
-        return THEMES["dark"]
-    if theme_id in ("cyan", "purple"):
-        return THEMES["light"]
-    if theme_id in ("amber", "crimson"):
-        return THEMES["minimal"]
     return THEMES.get(theme_id, THEMES["dark"])

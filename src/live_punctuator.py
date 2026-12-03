@@ -34,7 +34,7 @@ _MULTI_CONJ_RE = re.compile(
 )
 
 _SINGLE_CONJ_RU_RE = re.compile(
-    r"(?<![,.:;?!—\n])(?<!\bпотому)(?<!\bоттого)(?<!\bтого)\s+\b(" +
+    r"(?<![,.:;?!—\n])(?<!\bпотому)(?<!\bоттого)(?<!\bтого)(?<!\bвот)\s+\b(" +
     "|".join(re.escape(w) for w in SINGLE_WORD_CONJUNCTIONS_RU) + r")\b",
     re.IGNORECASE
 )
@@ -55,12 +55,16 @@ def _format_line(line: str) -> str:
     line = _SINGLE_CONJ_EN_RE.sub(r", \1", line)
 
     line = re.sub(r"\s+([,.:;?!])", r"\1", line)
+    line = re.sub(r"\.\.\.(?=[^\s.])", "... ", line)
     line = re.sub(r"(?<!\.)([,.:;?!])(?=[^\s\d.])", r"\1 ", line)
     line = re.sub(r"\s*—\s*", " — ", line)
     line = re.sub(r"[ \t]+", " ", line).strip()
 
-    if line:
-        line = line[0].upper() + line[1:]
+    line = re.sub(
+        r'^(["«(\[]*)([a-zа-яё])',
+        lambda m: m.group(1) + m.group(2).upper(),
+        line,
+    )
 
     def _cap_after_punct(match):
         return match.group(1) + match.group(2).upper()
@@ -69,10 +73,6 @@ def _format_line(line: str) -> str:
     return line
 
 def format_live_text(raw_text: str, apply_voice_punct: bool = True) -> str:
-    """
-    Transforms raw unpunctuated ASR stream into clean, readable text
-    with capital letters, commas, voice punctuation, and paragraph breaks.
-    """
     if not raw_text:
         return ""
 
@@ -85,4 +85,3 @@ def format_live_text(raw_text: str, apply_voice_punct: bool = True) -> str:
     lines = text.split("\n")
     formatted_lines = [_format_line(line) for line in lines]
     return "\n".join(formatted_lines)
-
